@@ -22,8 +22,8 @@ const cacheAventureros = {};
  * basándose en la cantidad total de libros leídos.
  */
 function calcularDimensionesTablero(totalLibros) {
-  let filas = 7;
-  let cols = 9;
+  let filas = 14;
+  let cols = 18;
 
   // Mientras la cantidad de libros ocupe más del 65% de la capacidad del mapa, expandimos
   while (totalLibros >= (filas * cols) * 0.65) {
