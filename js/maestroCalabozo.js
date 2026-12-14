@@ -48,21 +48,15 @@ export async function generarEnfrentamientoFinal(tituloLibro, autorLibro, genero
 }
 
 async function obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, tipoDeseado) {
-  // Si no hay API key configurada, tiramos del generador local con el banco masivo de 10+ variaciones
-  if (!GEMINI_API_KEY || GEMINI_API_KEY === "TU_API_KEY_DE_GEMINI") {
-    return generarEncuentroLocalVariado(tituloLibro, autorLibro, tipoDeseado);
-  }
-
-  // Prompt avanzado para forzar a la IA a crear un Final Boss o un Acertijo temático
   const prompt = `
-    Actúa como un maestro del calabozo oscuro de rol medieval. 
+    Actúa como un maestro del calabozo oscuro de rol medieval.
     El aventurero acaba de terminar de leer el libro "${tituloLibro}" de "${autorLibro}" (género: ${generoLibro}).
     El tipo de desafío que debes generar es de tipo: "${tipoDeseado}" (si es "combate", debe ser un enfrentamiento directo a espada/magia contra el villano principal o amenaza de este libro exacto; si es "acertijo", una prueba mental contra su esencia).
-    
+
     Devuelve ÚNICAMENTE un objeto JSON válido (sin formato markdown) con esta estructura exacta:
     {
       "tipo": "${tipoDeseado}",
-      "tituloEncuentro": "Título épico (ej: Duelo final contra el Señor Oscuro o El Acertijo de la Esfinge)",
+      "tituloEncuentro": "Título épico",
       "narracion": "Descripción de 2 o 3 frases muy atmosféricas donde el enemigo o la prueba se manifiesta ante el lector.",
       "opciones": [
         {"texto": "Acción táctica o respuesta 1", "esCorrecta": false, "resultado": "Consecuencia de fallar."},
@@ -73,21 +67,25 @@ async function obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, 
   `;
 
   try {
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
+    const response = await fetch("https://dungeonmaster.darthamat.workers.dev", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      body: JSON.stringify({ prompt, tituloLibro, autorLibro, generoLibro, tipoDeseado })
     });
 
-    if (!response.ok) throw new Error("Error en API de Gemini");
+    if (!response.ok) throw new Error(`Error HTTP del Worker: ${response.status}`);
 
     const data = await response.json();
-    const textoRespuesta = data.candidates[0].content.parts[0].text;
-    const jsonLimpiado = textoRespuesta.replace(/```json/g, "").replace(/```/g, "").trim();
+    // Si el Worker ya devuelve el objeto del encuentro directamente:
+    if (data?.tituloEncuentro && Array.isArray(data?.opciones)) {
+      return data;
+    }
+    // Si el Worker devuelve la respuesta cruda de Gemini:
+    const texto = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.texto || "";
+    const jsonLimpiado = texto.replace(/```json/gi, "").replace(/```/g, "").trim();
     return JSON.parse(jsonLimpiado);
-
   } catch (error) {
-    console.warn("Aviso: No se pudo conectar con la IA. Usando generador local dinámico avanzado:", error);
+    console.warn("Aviso: Fallo al consultar el Worker. Usando generador local:", error);
     return generarEncuentroLocalVariado(tituloLibro, autorLibro, tipoDeseado);
   }
 }
