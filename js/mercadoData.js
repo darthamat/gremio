@@ -1,6 +1,6 @@
 // Reglas de valoración de objetos en Marcapáginas para el Mercado y el Tendero Virtual.
 
-export const PRECIO_BASE_MARCAPAGINAS = 40;
+export const PRECIO_BASE_MARCAPAGINAS = 200;
 
 export const MULTIPLICADORES_RAREZA = {
   "Común": 1,
