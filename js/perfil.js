@@ -1,21 +1,22 @@
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { 
-  getFirestore, 
-  doc, 
-  getDoc, 
-  updateDoc, 
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  updateDoc,
   deleteDoc,
   collection,
   query,
   where,
   getDocs,
   arrayUnion,
-  increment 
+  increment
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 import { renderizarEstadisticasAcordeon } from "./perfilEstadisticas.js";
 import { procesarRecompensaPorGeneros } from "./sistemaGamificacion.js";
-import { actualizarBarraNivelUI, comprobarYMostrarSubidaNivel } from "./controlNivel.js";
+import { actualizarBarraNivelUI } from "./controlNivel.js";
+import { BANCO_SEGUIDORES } from "./objetosData.js";
 
 // Módulos del Gremio
 import { inicializarBuscadorGremio, abrirBuscadorGremio } from "./buscadorGremio.js";
@@ -27,9 +28,42 @@ import { asegurarHiloTaberna } from "./taberna.js";
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+const DEFAULT_AVATAR_URL = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200";
+const DEFAULT_COVER_URL = "https://via.placeholder.com/150x220?text=Sin+Portada";
+
 let currentUserId = null;
 let currentUserDocRef = null;
 let misionesLocales = [];
+
+function objetoYaExisteEnMochila(mochila, objeto) {
+  if (!objeto) return true;
+  return mochila.some(
+    (item) =>
+      (objeto.id && item.id && item.id === objeto.id) ||
+      (objeto.nombre && item.nombre && item.nombre.trim().toLowerCase() === objeto.nombre.trim().toLowerCase())
+  );
+}
+
+function obtenerFraseAleatoriaSeguidor(seg) {
+  const fichaBanco = Array.isArray(BANCO_SEGUIDORES)
+    ? BANCO_SEGUIDORES.find(
+        (b) => b.nombre && seg?.nombre && b.nombre.trim().toLowerCase() === seg.nombre.trim().toLowerCase()
+      )
+    : null;
+
+  const poolFrases = [];
+  if (Array.isArray(seg?.frases)) poolFrases.push(...seg.frases);
+  if (Array.isArray(fichaBanco?.frases)) poolFrases.push(...fichaBanco.frases);
+  if (seg?.frase) poolFrases.push(seg.frase);
+  if (fichaBanco?.frase) poolFrases.push(fichaBanco.frase);
+
+  const frasesLimpias = [...new Set(poolFrases.map((f) => String(f || "").trim()).filter(Boolean))];
+  if (frasesLimpias.length === 0) {
+    return "Un aliado silencioso en el camino.";
+  }
+
+  return frasesLimpias[Math.floor(Math.random() * frasesLimpias.length)];
+}
 
 // Auth Listener principal
 onAuthStateChanged(auth, async (user) => {
@@ -42,7 +76,7 @@ onAuthStateChanged(auth, async (user) => {
   currentUserDocRef = doc(db, "aventureros", user.uid);
 
   await cargarDatosAventurero(currentUserDocRef);
-  await cargarMisionesSecundariasPerfil(user.uid); 
+  await cargarMisionesSecundariasPerfil(user.uid);
   inicializarAcordeon();
   inicializarCerrarSesion();
   inicializarAvatar();
@@ -60,6 +94,11 @@ async function cargarDatosAventurero(docRef) {
     document.getElementById("char-name").textContent = data.nombre || "Aventurero";
   }
 
+  const elPrestigio = document.getElementById("char-prestigio") || document.getElementById("contador-prestigio");
+  if (elPrestigio) {
+    elPrestigio.textContent = data.prestigio || 0;
+  }
+
   actualizarBarraNivelUI(data.xp || 0);
 
   const elMarcapaginas = document.getElementById("char-marcapaginas") || document.getElementById("contador-marcapaginas");
@@ -74,14 +113,17 @@ async function cargarDatosAventurero(docRef) {
 
   const elLibros = document.getElementById("char-libros");
   if (elLibros) {
-    const librosTerminados = data.librosCompletados || misionesLocales.filter(m => m.estado === 'TERMINADA').length;
+    const librosTerminados = data.librosCompletados || misionesLocales.filter((m) => m.estado === "TERMINADA").length;
     elLibros.textContent = librosTerminados;
   }
 
   const avatarImg = document.getElementById("char-avatar") || document.querySelector(".avatar-img");
   if (avatarImg) {
-    const defaultAvatar = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200";
-    avatarImg.src = data.avatarUrl || data.avatar || defaultAvatar;
+    avatarImg.onerror = () => {
+      avatarImg.onerror = null;
+      avatarImg.src = DEFAULT_AVATAR_URL;
+    };
+    avatarImg.src = data.avatarUrl || data.avatar || DEFAULT_AVATAR_URL;
   }
 
   const rasgosOrigen = data.estadisticas?.rasgos || data.rasgos || {};
@@ -95,20 +137,19 @@ async function cargarDatosAventurero(docRef) {
 
   renderizarRasgosYCicatrices(rasgosOrigen, cicatricesOrigen);
   renderizarMisiones(misionesLocales);
-  
   renderizarMochilaYSeguidores(data);
 }
 
 // Inicialización del DOM y los modales del Gremio
 document.addEventListener("DOMContentLoaded", () => {
-    inicializarBuscadorGremio();
+  inicializarBuscadorGremio();
 
-    const btnAbrirModal = document.getElementById("btn-abrir-buscador-mision");
-    if (btnAbrirModal) {
-        btnAbrirModal.addEventListener("click", () => {
-            abrirBuscadorGremio();
-        });
-    }
+  const btnAbrirModal = document.getElementById("btn-abrir-buscador-mision");
+  if (btnAbrirModal) {
+    btnAbrirModal.addEventListener("click", () => {
+      abrirBuscadorGremio();
+    });
+  }
 });
 
 // Visualización de Badges
@@ -119,41 +160,54 @@ function renderizarRasgosYCicatrices(rasgos = {}, cicatrices = {}) {
   const procesarLista = (datos) => {
     if (!datos) return [];
     if (Array.isArray(datos)) {
-      return datos.map(item => typeof item === 'string' 
-        ? { nombre: item, acumulaciones: 1, icono: '✨' }
-        : {
-            nombre: item.nombre || item.titulo || "Desconocido",
-            acumulaciones: Number(item.contador || item.acumulaciones || 1),
-            icono: item.icono || '✨',
-            desc: item.desc || item.descripcion || ''
-          }
+      return datos.map((item) =>
+        typeof item === "string"
+          ? { nombre: item, acumulaciones: 1, icono: "✨" }
+          : {
+              nombre: item.nombre || item.titulo || "Desconocido",
+              acumulaciones: Number(item.contador || item.acumulaciones || 1),
+              icono: item.icono || "✨",
+              desc: item.desc || item.descripcion || ""
+            }
       );
     }
     return Object.entries(datos).map(([key, val]) => {
-      if (typeof val === 'object' && val !== null) {
+      if (typeof val === "object" && val !== null) {
         return {
           nombre: val.nombre || key,
           acumulaciones: Number(val.contador || val.acumulaciones || 1),
-          icono: val.icono || '✨',
-          desc: val.desc || ''
+          icono: val.icono || "✨",
+          desc: val.desc || ""
         };
       }
-      return { nombre: key, acumulaciones: typeof val === 'number' ? val : 1, icono: '✨', desc: '' };
+      return { nombre: key, acumulaciones: typeof val === "number" ? val : 1, icono: "✨", desc: "" };
     });
   };
 
   if (contenedorRasgos) {
     const lista = procesarLista(rasgos);
-    contenedorRasgos.innerHTML = lista.length === 0 
-      ? `<p style="color:#718096; font-size:0.9rem;">Ningún rasgo obtenido aún.</p>`
-      : lista.map(r => `<div class="item-huella rasgo" title="${r.desc}"><span>${r.icono}</span><strong>${r.nombre} +${r.acumulaciones}</strong></div>`).join('');
+    contenedorRasgos.innerHTML =
+      lista.length === 0
+        ? `<p style="color:#a393b5; font-size:0.9rem;">Ningún rasgo obtenido aún.</p>`
+        : lista
+            .map(
+              (r) =>
+                `<div class="item-huella rasgo" title="${r.desc}"><span>${r.icono}</span><strong>${r.nombre} +${r.acumulaciones}</strong></div>`
+            )
+            .join("");
   }
 
   if (contenedorCicatrices) {
     const lista = procesarLista(cicatrices);
-    contenedorCicatrices.innerHTML = lista.length === 0 
-      ? `<p style="color:#718096; font-size:0.9rem;">Tu historial está limpio de cicatrices.</p>`
-      : lista.map(c => `<div class="item-huella cicatriz" title="${c.desc}"><span>${c.icono || '🩸'}</span><strong>${c.nombre} +${c.acumulaciones}</strong></div>`).join('');
+    contenedorCicatrices.innerHTML =
+      lista.length === 0
+        ? `<p style="color:#a393b5; font-size:0.9rem;">Tu historial está limpio de cicatrices.</p>`
+        : lista
+            .map(
+              (c) =>
+                `<div class="item-huella cicatriz" title="${c.desc}"><span>${c.icono || "🩸"}</span><strong>${c.nombre} +${c.acumulaciones}</strong></div>`
+            )
+            .join("");
   }
 }
 
@@ -162,7 +216,7 @@ function inicializarAcordeon() {
   const botones = document.querySelectorAll(".acordeon-botones .btn-tab:not(.btn-enlace)");
   const panelContenido = document.getElementById("panel-contenido");
 
-  botones.forEach(boton => {
+  botones.forEach((boton) => {
     boton.addEventListener("click", () => {
       const tabNombre = boton.getAttribute("data-tab");
       const tabObjetivo = document.getElementById(`tab-${tabNombre}`);
@@ -172,12 +226,12 @@ function inicializarAcordeon() {
       if (boton.classList.contains("activo")) {
         boton.classList.remove("activo");
         panelContenido.classList.add("oculto");
-        document.querySelectorAll(".tab-contenido").forEach(tc => tc.classList.add("oculto"));
+        document.querySelectorAll(".tab-contenido").forEach((tc) => tc.classList.add("oculto"));
         return;
       }
 
-      document.querySelectorAll(".tab-contenido").forEach(tc => tc.classList.add("oculto"));
-      botones.forEach(b => b.classList.remove("activo"));
+      document.querySelectorAll(".tab-contenido").forEach((tc) => tc.classList.add("oculto"));
+      botones.forEach((b) => b.classList.remove("activo"));
 
       boton.classList.add("activo");
       panelContenido.classList.remove("oculto");
@@ -204,20 +258,20 @@ function renderizarMisiones(misiones) {
 
   misiones.forEach((mision, index) => {
     const tarjeta = document.createElement("div");
-    const esTerminada = mision.estado === 'TERMINADA';
-    tarjeta.className = `mision-card ${esTerminada ? 'mision-completada' : 'mision-en-progreso'}`;
+    const esTerminada = mision.estado === "TERMINADA";
+    tarjeta.className = `mision-card ${esTerminada ? "mision-completada" : "mision-en-progreso"}`;
 
     tarjeta.innerHTML = `
-      ${mision.portadaUrl ? `<img src="${mision.portadaUrl}" class="mision-portada-thumb" alt="Portada">` : ''}
+      ${mision.portadaUrl ? `<img src="${mision.portadaUrl}" class="mision-portada-thumb" alt="Portada">` : ""}
       <div class="mision-info">
         <strong>${mision.titulo}</strong>
         <small>${mision.autor}</small>
         <p>📖 ${mision.paginas} págs | Estado: <strong>${mision.estado}</strong></p>
-        ${mision.esGrupal ? `<p class="badge-grupo">👥 Exploración en Grupo (+Puntos Clan)</p>` : ''}
+        ${mision.esGrupal ? `<p class="badge-grupo">👥 Exploración en Grupo (+Puntos Clan)</p>` : ""}
       </div>
       <div class="mision-acciones-btn">
-        ${!esTerminada ? `<button class="btn-accion btn-completar" data-index="${index}">✅ Completar Lectura</button>` : ''}
-        <button class="btn-accion btn-cancelar" data-index="${index}">❌ ${esTerminada ? 'Eliminar' : 'Abandonar'}</button>
+        ${!esTerminada ? `<button class="btn-accion btn-completar" data-index="${index}">✅ Completar Lectura</button>` : ""}
+        <button class="btn-accion btn-cancelar" data-index="${index}">❌ ${esTerminada ? "Eliminar" : "Abandonar"}</button>
       </div>
     `;
 
@@ -240,14 +294,14 @@ async function completarMisionLocal(index) {
     const mision = misionesLocales[index];
     if (!mision) return;
 
-    const paginas = mision.paginas || 0;
+    const paginas = Number(mision.paginas) || 0;
     const generoLibro = mision.genero || (Array.isArray(mision.generos) ? mision.generos[0] : "Fantasía");
     const tituloLibro = mision.titulo || "Exploración Personal";
     const autorLibro = mision.autor || "Desconocido";
 
-    // ⚔️ 1. INVOCAR ENFRENTAMIENTO FINAL DEL MAESTRO DEL CALABOZO
     const avisoCarga = document.createElement("div");
-    avisoCarga.style.cssText = "position:fixed; top:20px; right:20px; background:#2a221b; color:#ffd700; border:2px solid #8b5a2b; padding:12px 20px; border-radius:6px; z-index:10000; font-family:'Cinzel',serif;";
+    avisoCarga.style.cssText =
+      "position:fixed; top:20px; right:20px; background:#2a221b; color:#ffd700; border:2px solid #8b5a2b; padding:12px 20px; border-radius:6px; z-index:10000; font-family:'Cinzel',serif;";
     avisoCarga.textContent = "🔮 Invocando el desafío final de la obra...";
     document.body.appendChild(avisoCarga);
 
@@ -258,31 +312,32 @@ async function completarMisionLocal(index) {
 
     mision.estado = "TERMINADA";
 
-    // Recompensas (SIN XP, solo Prestigio, Marcapáginas y Botín)
     const gananciaPrestigio = paginas + Math.floor(Math.random() * (paginas + 1));
     const gananciaMarcapaginas = Math.floor(Math.random() * (paginas || 1)) + 1;
 
     const userSnap = await getDoc(currentUserDocRef);
     const userData = userSnap.exists() ? userSnap.data() : {};
 
-    let mochilaActual = userData.mochila || userData.objetosMagicos || [];
-    let seguidoresActuales = userData.seguidores || [];
+    const mochilaActual = userData.mochila || userData.objetosMagicos || [];
+    const seguidoresActuales = userData.seguidores || [];
 
-    // Procesar tirada estocástica de objeto mágico
     const mochilaActualizada = [...mochilaActual];
     let mensajeObjeto = "";
     if (encuentro.recompensaObjeto) {
-      mochilaActualizada.push(encuentro.recompensaObjeto);
-      mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${encuentro.recompensaObjeto.nombre}"`;
+      if (!objetoYaExisteEnMochila(mochilaActualizada, encuentro.recompensaObjeto)) {
+        mochilaActualizada.push(encuentro.recompensaObjeto);
+        mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${encuentro.recompensaObjeto.nombre}"`;
+      } else {
+        mensajeObjeto = `\n🎒 Ya poseías "${encuentro.recompensaObjeto.nombre}" en tu mochila.`;
+      }
     } else {
       mensajeObjeto = `\n🍃 Esta vez el calabozo no reveló ningún objeto material.`;
     }
 
-    // Procesar seguidores independientes (20%)
-    let nuevosSeguidores = [...seguidoresActuales];
+    const nuevosSeguidores = [...seguidoresActuales];
     let mensajeSeguidor = "";
     if (encuentro.seguidorDesbloqueado) {
-      const yaExiste = seguidoresActuales.some(s => s.nombre === encuentro.seguidorDesbloqueado.nombre);
+      const yaExiste = seguidoresActuales.some((s) => s.nombre === encuentro.seguidorDesbloqueado.nombre);
       if (!yaExiste) {
         nuevosSeguidores.push({
           nombre: encuentro.seguidorDesbloqueado.nombre,
@@ -301,7 +356,6 @@ async function completarMisionLocal(index) {
       bonusClanText = `\n🛡️ ¡+${puntosExtraClan} Puntos aportados a tu Clan por lectura compartida!`;
     }
 
-    // Actualizar Firestore con Prestigio, Marcapáginas y Mochila (sin tocar XP)
     await updateDoc(currentUserDocRef, {
       misionesSecundarias: misionesLocales,
       prestigio: increment(gananciaPrestigio),
@@ -312,37 +366,44 @@ async function completarMisionLocal(index) {
       seguidores: nuevosSeguidores
     });
 
-    // 🎲 Tirada estocástica de Rasgos / Cicatrices por género
     const listaGeneros = mision.generos || [generoLibro];
     const resultadoRecompensa = await procesarRecompensaPorGeneros(currentUserId, listaGeneros, paginas);
 
     let infoRecompensas = "";
     if (resultadoRecompensa && resultadoRecompensa.recompensas.length > 0) {
-      const nombresObtenidos = resultadoRecompensa.recompensas.map(r => `${r.item.icono || (r.tipo === 'rasgos' ? '✨' : '🩸')} ${r.item.nombre}`).join(", ");
+      const nombresObtenidos = resultadoRecompensa.recompensas
+        .map((r) => `${r.item.icono || (r.tipo === "rasgos" ? "✨" : "🩸")} ${r.item.nombre}`)
+        .join(", ");
       infoRecompensas = `\n✨ Rasgos/Cicatrices: ${nombresObtenidos}`;
     }
 
-    // 📚 GUARDAR EN BIBLIOTECA GLOBAL, ESTANTERÍA Y ATLAS
-    const idUnicoLibro = tituloLibro.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-') + "_" + index;
+    const idUnicoLibro =
+      tituloLibro
+        .toLowerCase()
+        .trim()
+        .replace(/[^\w\s-]/g, "")
+        .replace(/[\s_-]+/g, "-") +
+      "_" +
+      index;
+
     const datosLibroParaAtlas = {
       id: idUnicoLibro,
       titulo: tituloLibro,
       autor: autorLibro,
       paginas: paginas,
       genero: generoLibro,
-      portadaUrl: mision.portadaUrl || "https://via.placeholder.com/150x220?text=Sin+Portada",
+      portadaUrl: mision.portadaUrl || DEFAULT_COVER_URL,
       fechaTerminado: new Date().toISOString()
     };
 
     await registrarLibroEnBibliotecaYAtlas(currentUserId, datosLibroParaAtlas);
+    await asegurarHiloTaberna(currentUserId, datosLibroParaAtlas, "misiones");
 
-    // 🍺 ASEGURAR HILO EN LA TABERNA
-    await asegurarHiloTaberna(currentUserId, datosLibroParaAtlas, 'misiones');
+    alert(
+      `🎉 ¡Portal del libro Explorado con Éxito!\n\n🏆 +${gananciaPrestigio} Prestigio\n🔖 +${gananciaMarcapaginas} Marcapáginas${mensajeObjeto}${mensajeSeguidor}${infoRecompensas}${bonusClanText}\n📚 El lomo luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`
+    );
 
-    alert(`🎉 ¡Portal del libro Explorado con Éxito!\n\n🏆 +${gananciaPrestigio} Prestigio\n🔖 +${gananciaMarcapaginas} Marcapáginas${mensajeObjeto}${mensajeSeguidor}${infoRecompensas}${bonusClanText}\n📚 El lomo luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`);
-    
     await cargarDatosAventurero(currentUserDocRef);
-
   } catch (error) {
     console.error("Error al completar la misión local:", error);
     alert("❌ Error al procesar la recompensa de la misión.");
@@ -353,8 +414,8 @@ async function eliminarMisionLocal(index) {
   const mision = misionesLocales[index];
   if (!mision) return;
 
-  const esTerminada = mision.estado === 'TERMINADA';
-  const mensajeConfirmacion = esTerminada 
+  const esTerminada = mision.estado === "TERMINADA";
+  const mensajeConfirmacion = esTerminada
     ? `⚠️ ¿Estás seguro de eliminar el libro "${mision.titulo}" ya completado?\n\nEsto restará sus páginas leídas, descontará 1 libro finalizado, eliminará sus rasgos/prestigio y borrará su registro del Atlas y la Estantería.`
     : `¿Deseas abandonar o quitar esta misión de tu lista?`;
 
@@ -365,34 +426,35 @@ async function eliminarMisionLocal(index) {
     if (!userSnap.exists()) return;
     const userData = userSnap.data();
 
-    let actualizacionesFirestore = {};
+    const actualizacionesFirestore = {};
 
     if (esTerminada) {
-      const paginas = mision.paginas || 0;
-      const prestigioPerdido = paginas + Math.floor(paginas / 2); // O el cálculo base que se le dio
+      const paginas = Number(mision.paginas) || 0;
+      const prestigioPerdido = paginas + Math.floor(paginas / 2);
 
-      // 1. Revertir contadores numéricos básicos
       actualizacionesFirestore.paginasLeidas = increment(-paginas);
       actualizacionesFirestore.librosCompletados = increment(-1);
       actualizacionesFirestore.prestigio = increment(-prestigioPerdido);
 
-      // 2. Limpiar rasgos o cicatrices otorgados por esta misión (si los hubiera)
       if (mision.rasgosOtorga && Array.isArray(mision.rasgosOtorga)) {
         const rasgosActuales = userData.rasgos || [];
-        const nuevosRasgos = rasgosActuales.filter(r => !mision.rasgosOtorga.includes(r));
-        actualizacionesFirestore.rasgos = nuevosRasgos;
+        actualizacionesFirestore.rasgos = rasgosActuales.filter((r) => !mision.rasgosOtorga.includes(r));
       }
 
       if (mision.cicatricesOtorga && Array.isArray(mision.cicatricesOtorga)) {
         const cicatricesActuales = userData.cicatrices || [];
-        const nuevasCicatrices = cicatricesActuales.filter(c => !mision.cicatricesOtorga.includes(c));
-        actualizacionesFirestore.cicatrices = nuevasCicatrices;
+        actualizacionesFirestore.cicatrices = cicatricesActuales.filter((c) => !mision.cicatricesOtorga.includes(c));
       }
 
-      // 3. Borrar de la colección global de Biblioteca / Atlas del usuario
-      // El ID único que usamos al registrarlo era: titulo.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-') + "_" + index;
-      const idUnicoLibro = (mision.titulo || "exploracion").toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-') + "_" + index;
-      
+      const idUnicoLibro =
+        (mision.titulo || "exploracion")
+          .toLowerCase()
+          .trim()
+          .replace(/[^\w\s-]/g, "")
+          .replace(/[\s_-]+/g, "-") +
+        "_" +
+        index;
+
       try {
         await deleteDoc(doc(db, `aventureros/${currentUserId}/biblioteca`, idUnicoLibro));
         await deleteDoc(doc(db, `aventureros/${currentUserId}/atlas`, idUnicoLibro));
@@ -401,16 +463,13 @@ async function eliminarMisionLocal(index) {
       }
     }
 
-    // 4. Quitar la misión del array local del usuario
     misionesLocales.splice(index, 1);
     actualizacionesFirestore.misionesSecundarias = misionesLocales;
 
-    // Aplicar cambios en Firestore
     await updateDoc(currentUserDocRef, actualizacionesFirestore);
 
     alert("🗑️ Misión y todos sus registros asociados han sido eliminados correctamente.");
     await cargarDatosAventurero(currentUserDocRef);
-
   } catch (err) {
     console.error("Error al eliminar misión local con reversión:", err);
     alert("❌ Hubo un error al purgar los registros de la misión.");
@@ -427,7 +486,7 @@ async function cargarMisionesSecundariasPerfil(userId) {
 
   try {
     contenedor.innerHTML = "<small style='color: #a393b5; font-style: italic;'>Examinando tus contratos activos en el gremio...</small>";
-    
+
     const q = query(collection(db, "misionesSecundarias"), where("usuariosAceptaron", "array-contains", userId));
     const querySnapshot = await getDocs(q);
 
@@ -436,8 +495,8 @@ async function cargarMisionesSecundariasPerfil(userId) {
       return;
     }
 
-    let misionesEnCurso = [];
-    let misionesTerminadas = [];
+    const misionesEnCurso = [];
+    const misionesTerminadas = [];
 
     querySnapshot.forEach((misionDoc) => {
       const data = misionDoc.data();
@@ -455,21 +514,19 @@ async function cargarMisionesSecundariasPerfil(userId) {
 
     contenedor.innerHTML = "";
 
-    // 1. SECCIÓN DE MISIONES EN CURSO
     const divEnCurso = document.createElement("div");
     divEnCurso.className = "seccion-misiones-perfil";
     divEnCurso.innerHTML = `<h3 class="grupo-misiones-titulo">⏳ Expediciones en Curso (${misionesEnCurso.length})</h3>`;
-    
+
     if (misionesEnCurso.length === 0) {
       divEnCurso.innerHTML += `<p style="font-size: 0.8rem; color: #a393b5; font-style: italic; margin-bottom: 15px;">No tienes ningún contrato activo pendiente de entrega.</p>`;
     } else {
-      misionesEnCurso.forEach(m => {
+      misionesEnCurso.forEach((m) => {
         divEnCurso.appendChild(crearTarjetaMisionRPG(m.id, m.data, userId, m.esCreador, false));
       });
     }
     contenedor.appendChild(divEnCurso);
 
- // 2. SECCIÓN DE HISTÓRICO DE OBRAS CONQUISTADAS (OCULTO EN DESPLEGABLE)
     const divTerminadas = document.createElement("div");
     divTerminadas.className = "seccion-misiones-perfil";
 
@@ -479,9 +536,9 @@ async function cargarMisionesSecundariasPerfil(userId) {
         <p style="font-size: 0.8rem; color: #a393b5; font-style: italic;">Aún no has completado ningún contrato de este tablón.</p>
       `;
     } else {
-      // Usamos <details> y <summary> para que aparezca oculto y se pueda desplegar
       const detalleHistorico = document.createElement("details");
-      detalleHistorico.style.cssText = "background: rgba(16, 28, 20, 0.4); border: 1px solid #2e7d32; border-radius: 8px; padding: 12px 15px; margin-top: 15px;";
+      detalleHistorico.style.cssText =
+        "background: rgba(16, 28, 20, 0.4); border: 1px solid #2e7d32; border-radius: 8px; padding: 12px 15px; margin-top: 15px;";
 
       detalleHistorico.innerHTML = `
         <summary style="cursor: pointer; font-family: 'Cinzel', serif; font-weight: bold; font-size: 1.05rem; color: #5cdb95; user-select: none;">
@@ -491,41 +548,37 @@ async function cargarMisionesSecundariasPerfil(userId) {
       `;
 
       const contenedorTerminadas = detalleHistorico.querySelector("#contenedor-lista-terminadas");
-      misionesTerminadas.forEach(m => {
+      misionesTerminadas.forEach((m) => {
         contenedorTerminadas.appendChild(crearTarjetaMisionRPG(m.id, m.data, userId, m.esCreador, true));
       });
 
       divTerminadas.appendChild(detalleHistorico);
     }
-    
-    contenedor.appendChild(divTerminadas);
 
+    contenedor.appendChild(divTerminadas);
   } catch (err) {
     console.error("Error al cargar misiones secundarias del perfil:", err);
     contenedor.innerHTML = "<small style='color:#ff6b6b;'>Error al cargar tus misiones secundarias.</small>";
   }
 }
 
-// Función auxiliar para construir tarjetas de misión limpias y ordenadas
 function crearTarjetaMisionRPG(id, data, userId, esCreador, yaCompleto) {
   const tarjeta = document.createElement("div");
-  tarjeta.className = `mision-card-rpg ${yaCompleto ? 'terminada' : ''}`;
+  tarjeta.className = `mision-card-rpg ${yaCompleto ? "terminada" : ""}`;
 
-  const portada = data.portadaUrl || data.portada || 'https://via.placeholder.com/150x220?text=Sin+Portada';
-  const titulo = data.titulo || 'Misión';
-  const autor = data.autor || 'Desconocido';
+  const portada = data.portadaUrl || data.portada || DEFAULT_COVER_URL;
+  const titulo = data.titulo || "Misión";
+  const autor = data.autor || "Desconocido";
 
   tarjeta.innerHTML = `
     <div class="mision-info-inner">
-      <img src="${portada}" alt="${titulo}" onerror="this.src='https://via.placeholder.com/150x220?text=Sin+Portada'">
+      <img src="${portada}" alt="${titulo}" onerror="this.onerror=null;this.src='${DEFAULT_COVER_URL}'">
       <div class="mision-textos">
         <strong>${titulo}</strong>
         <small>Autor: ${autor} | ${yaCompleto ? '✅ <span style="color:#5cdb95;">Conquistado</span>' : '⏳ <span style="color:#f39c12;">En lectura</span>'}</small>
       </div>
     </div>
-    <div class="mision-acciones-rpg" id="acciones-rpg-${id}">
-      <!-- Botones inyectados dinámicamente -->
-    </div>
+    <div class="mision-acciones-rpg" id="acciones-rpg-${id}"></div>
   `;
 
   const divAcciones = tarjeta.querySelector(`#acciones-rpg-${id}`);
@@ -551,12 +604,13 @@ function crearTarjetaMisionRPG(id, data, userId, esCreador, yaCompleto) {
 
 async function completarMisionDesdePerfil(id, data, userId) {
   if (!confirm(`¿Deseas dar por terminado el libro "${data.titulo}"? ¡Te enfrentarás a su prueba final antes de reclamar tu gloria!`)) return;
-  
+
   try {
     const generoLibro = data.genero || (Array.isArray(data.generos) ? data.generos[0] : "Fantasía");
-    
+
     const avisoCarga = document.createElement("div");
-    avisoCarga.style.cssText = "position:fixed; top:20px; right:20px; background:#2a221b; color:#ffd700; border:2px solid #8b5a2b; padding:12px 20px; border-radius:6px; z-index:10000; font-family:'Cinzel',serif;";
+    avisoCarga.style.cssText =
+      "position:fixed; top:20px; right:20px; background:#2a221b; color:#ffd700; border:2px solid #8b5a2b; padding:12px 20px; border-radius:6px; z-index:10000; font-family:'Cinzel',serif;";
     avisoCarga.textContent = "🔮 Invocando el desafío final de la obra...";
     document.body.appendChild(avisoCarga);
 
@@ -570,44 +624,40 @@ async function completarMisionDesdePerfil(id, data, userId) {
 
     const updates = { usuariosCompletaron: arrayUnion(userId) };
     if (data.creadorId === userId) {
-      updates.activa = false; 
+      updates.activa = false;
     }
     await updateDoc(misionRef, updates);
 
     const paginas = Number(data.paginas) || 100;
-    const prestigioBase = paginas * 0.5;
-    const prestigioTotal = Math.round(prestigioBase + 100);
+    const prestigioTotal = Math.round(paginas * 0.5 + 100);
 
     const userDocSnap = await getDoc(userRef);
-    let rasgActuales = [];
-    let cicatActuales = [];
     let mochilaActual = [];
     let seguidoresActuales = [];
 
     if (userDocSnap.exists()) {
       const userData = userDocSnap.data();
-      rasgActuales = userData.rasgos || [];
-      cicatActuales = userData.cicatrices || [];
       mochilaActual = userData.mochila || userData.objetosMagicos || [];
       seguidoresActuales = userData.seguidores || [];
     }
 
-    const nuevosRasgos = [...new Set([...rasgActuales, ...(data.rasgosOtorga || [])])];
-    const nuevasCicatrices = [...new Set([...cicatActuales, ...(data.cicatricesOtorga || [])])];
-
     const mochilaActualizada = [...mochilaActual];
     let mensajeObjeto = "";
     if (encuentro.recompensaObjeto) {
-      mochilaActualizada.push(encuentro.recompensaObjeto);
-      mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${encuentro.recompensaObjeto.nombre}" (${encuentro.recompensaObjeto.rareza}: ${encuentro.recompensaObjeto.efecto})`;
+      if (!objetoYaExisteEnMochila(mochilaActualizada, encuentro.recompensaObjeto)) {
+        mochilaActualizada.push(encuentro.recompensaObjeto);
+        mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${encuentro.recompensaObjeto.nombre}" (${encuentro.recompensaObjeto.rareza}: ${encuentro.recompensaObjeto.efecto})`;
+      } else {
+        mensajeObjeto = `\n🎒 Ya poseías "${encuentro.recompensaObjeto.nombre}" en tu mochila.`;
+      }
     } else {
       mensajeObjeto = `\n🍃 Esta vez el calabozo no reveló ningún objeto material.`;
     }
 
-    let nuevosSeguidores = [...seguidoresActuales];
+    const nuevosSeguidores = [...seguidoresActuales];
     let mensajeSeguidor = "";
     if (encuentro.seguidorDesbloqueado) {
-      const yaExiste = seguidoresActuales.some(s => s.nombre === encuentro.seguidorDesbloqueado.nombre);
+      const yaExiste = seguidoresActuales.some((s) => s.nombre === encuentro.seguidorDesbloqueado.nombre);
       if (!yaExiste) {
         nuevosSeguidores.push({
           nombre: encuentro.seguidorDesbloqueado.nombre,
@@ -620,13 +670,14 @@ async function completarMisionDesdePerfil(id, data, userId) {
 
     await updateDoc(userRef, {
       prestigio: increment(prestigioTotal),
-      rasgos: nuevosRasgos,
-      cicatrices: nuevasCicatrices,
       mochila: mochilaActualizada,
       seguidores: nuevosSeguidores,
       librosCompletados: increment(1),
       paginasLeidas: increment(paginas)
     });
+
+    const listaGeneros = data.generos || [generoLibro];
+    await procesarRecompensaPorGeneros(userId, listaGeneros, paginas);
 
     const datosLibroParaAtlas = {
       id: id,
@@ -634,19 +685,19 @@ async function completarMisionDesdePerfil(id, data, userId) {
       autor: data.autor || "Desconocido",
       paginas: paginas,
       genero: generoLibro,
-      portadaUrl: data.portadaUrl || data.portada || "https://via.placeholder.com/150x220?text=Sin+Portada",
+      portadaUrl: data.portadaUrl || data.portada || DEFAULT_COVER_URL,
       fechaTerminado: new Date().toISOString()
     };
 
     await registrarLibroEnBibliotecaYAtlas(userId, datosLibroParaAtlas);
+    await asegurarHiloTaberna(userId, datosLibroParaAtlas, "misiones");
 
-    // 🍺 ASEGURAR HILO EN LA TABERNA
-    await asegurarHiloTaberna(userId, datosLibroParaAtlas, 'misiones');
+    alert(
+      `🎉 ¡Desafío superado y misión completada!\n\n🏆 +${prestigioTotal} Puntos de Prestigio${mensajeObjeto}${mensajeSeguidor}\n📚 El lomo ya luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`
+    );
 
-    alert(`🎉 ¡Desafío superado y misión completada!\n\n🏆 +${prestigioTotal} Puntos de Prestigio${mensajeObjeto}${mensajeSeguidor}\n📚 El lomo ya luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`);
-    
-    location.reload();
-
+    await cargarDatosAventurero(currentUserDocRef);
+    await cargarMisionesSecundariasPerfil(userId);
   } catch (err) {
     console.error("Error al completar misión desde perfil con enfrentamiento:", err);
     alert("Hubo un error al procesar el combate final o registrar la obra.");
@@ -658,7 +709,7 @@ async function eliminarMisionSecundariaPerfil(id) {
   try {
     await deleteDoc(doc(db, "misionesSecundarias", id));
     alert("Encargo eliminado del tablón.");
-    location.reload();
+    await cargarMisionesSecundariasPerfil(currentUserId);
   } catch (err) {
     console.error("Error al eliminar misión:", err);
     alert("No se pudo eliminar el encargo.");
@@ -669,7 +720,7 @@ async function eliminarMisionSecundariaPerfil(id) {
 function inicializarCerrarSesion() {
   const btnLogout = document.getElementById("btn-logout");
   if (btnLogout) {
-    btnLogout.addEventListener("click", () => signOut(auth).then(() => window.location.href = "index.html"));
+    btnLogout.addEventListener("click", () => signOut(auth).then(() => (window.location.href = "index.html")));
   }
 }
 
@@ -711,43 +762,59 @@ function renderizarMochilaYSeguidores(dataAventurero) {
   const contenedorObjetos = document.getElementById("contenedor-objetos-mochila");
   const contenedorSeguidores = document.getElementById("contenedor-seguidores-perfil");
 
-  const objetos = dataAventurero.mochila || dataAventurero.objetosMagicos || [];
+  const objetosBrutos = dataAventurero.mochila || dataAventurero.objetosMagicos || [];
+  const objetos = [];
+  objetosBrutos.forEach((obj) => {
+    if (!objetoYaExisteEnMochila(objetos, obj)) {
+      objetos.push(obj);
+    }
+  });
+
   if (contenedorObjetos) {
     if (objetos.length === 0) {
-      contenedorObjetos.innerHTML = `<p style="font-style: italic; color: #718096; font-size: 0.9rem;">Ningún artefacto mágico guardado.</p>`;
+      contenedorObjetos.innerHTML = `<p style="font-style: italic; color: #a393b5; font-size: 0.9rem;">Ningún artefacto mágico guardado.</p>`;
     } else {
-      contenedorObjetos.innerHTML = objetos.map(obj => {
-        // 🛡️ Comprobación robusta de propiedades (admite nombre, name, titulo o title)
-        const icono = obj.icono || '🎁';
-        const nombre = obj.nombre || obj.name || obj.titulo || obj.title || 'Artefacto Mágico';
-        const efecto = obj.efecto || obj.descripcion || obj.desc || 'Sin efecto descrito en los tomos.';
-        const rareza = obj.rareza || obj.rarity || '';
-        const rarezaHtml = rareza ? `<span style="font-size: 0.7rem; color: #b26a00; font-weight: bold;">[${rareza}]</span>` : '';
+      contenedorObjetos.innerHTML = objetos
+        .map((obj) => {
+          const icono = obj.icono || "🎁";
+          const nombre = obj.nombre || obj.name || obj.titulo || obj.title || "Artefacto Mágico";
+          const efecto = obj.efecto || obj.descripcion || obj.desc || "Sin efecto descrito en los tomos.";
+          const rareza = obj.rareza || obj.rarity || "";
+          const rarezaHtml = rareza ? `<span style="font-size: 0.7rem; color: #f6ad55; font-weight: bold;">[${rareza}]</span>` : "";
 
-        return `
-          <div style="background: rgba(255,248,231,0.7); border: 1px solid #8b5a2b; border-radius: 4px; padding: 10px; display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-            <span style="font-size: 1.8rem;">${icono}</span>
-            <div>
-              <strong style="font-size: 0.9rem; color: #2a150c; display: block;">${nombre} ${rarezaHtml}</strong>
-              <small style="color: #5c4033; font-size: 0.75rem;">${efecto}</small>
+          return `
+            <div style="background: rgba(34, 24, 18, 0.85); border: 1px solid #b7791f; border-radius: 6px; padding: 10px; display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
+              <span style="font-size: 1.8rem;">${icono}</span>
+              <div>
+                <strong style="font-size: 0.9rem; color: #f7fafc; display: block;">${nombre} ${rarezaHtml}</strong>
+                <small style="color: #e2d1b3; font-size: 0.78rem;">${efecto}</small>
+              </div>
             </div>
-          </div>
-        `;
-      }).join("");
+          `;
+        })
+        .join("");
     }
   }
 
   const seguidores = dataAventurero.seguidores || [];
   if (contenedorSeguidores) {
     if (seguidores.length === 0) {
-      contenedorSeguidores.innerHTML = `<p style="font-style: italic; color: #718096; font-size: 0.9rem;">Aún viajas en solitario por las tierras del Gremio.</p>`;
+      contenedorSeguidores.innerHTML = `<p style="font-style: italic; color: #a393b5; font-size: 0.9rem;">Aún viajas en solitario por las tierras del Gremio.</p>`;
     } else {
-      contenedorSeguidores.innerHTML = seguidores.map(seg => `
-        <div style="background: rgba(139, 90, 43, 0.1); border-left: 4px solid #8b5a2b; padding: 8px 12px; border-radius: 0 4px 4px 0; margin-bottom: 8px;">
-          <strong style="color: #3b2219; font-size: 0.9rem;">${seg.nombre || 'Compañero'}</strong>
-          <p style="margin: 4px 0 0 0; font-size: 0.85rem; font-style: italic; color: #5c4033;">«${seg.frase || 'Un aliado silencioso en el camino.'}»</p>
-        </div>
-      `).join("");
+      contenedorSeguidores.innerHTML = seguidores
+        .map((seg) => {
+          const fraseAleatoria = obtenerFraseAleatoriaSeguidor(seg);
+          const origenHtml = seg.origen ? `<small style="display:block; color:#cbd5e0; font-size:0.75rem; margin-top:4px;">Origen: ${seg.origen}</small>` : "";
+
+          return `
+            <div style="background: rgba(31, 22, 17, 0.88); border-left: 4px solid #d69e2e; padding: 10px 14px; border-radius: 0 6px 6px 0; margin-bottom: 10px;">
+              <strong style="color: #f6e05e; font-size: 0.95rem; display: block;">${seg.nombre || "Compañero"}</strong>
+              <p style="margin: 5px 0 0 0; font-size: 0.88rem; font-style: italic; color: #edf2f7;">«${fraseAleatoria}»</p>
+              ${origenHtml}
+            </div>
+          `;
+        })
+        .join("");
     }
   }
 }
