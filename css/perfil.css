@@ -294,30 +294,30 @@
     visibility: hidden;
     opacity: 0;
     width: 230px;
-    
+
     background: #1c1611;
-    background-image: 
+    background-image:
         radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.15) 0%, transparent 75%),
         linear-gradient(135deg, #231b14 0%, #15100c 100%);
     color: #e8d9c5;
-    
+
     border: 2px solid #8f7139;
     outline: 1px solid #d4af37;
     outline-offset: -4px;
     border-radius: 6px;
-    
+
     padding: 12px 14px;
-    box-shadow: 
+    box-shadow:
         0 8px 25px rgba(0, 0, 0, 0.85),
         0 0 12px rgba(212, 175, 55, 0.25),
         inset 0 0 15px rgba(0, 0, 0, 0.8);
-    
+
     position: absolute;
     z-index: 200;
     bottom: 115%;
     left: 50%;
     transform: translateX(-50%) translateY(6px);
-    
+
     transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s ease;
     font-family: 'Georgia', 'Times New Roman', serif;
     font-size: 0.85rem;
@@ -366,13 +366,13 @@
     color: #d8c8b4;
 }
 
-.tooltip-atributo .tt-positivo { 
-    color: #5cdb95; 
+.tooltip-atributo .tt-positivo {
+    color: #5cdb95;
     font-weight: bold;
 }
 
-.tooltip-atributo .tt-negativo { 
-    color: #ff6b6b; 
+.tooltip-atributo .tt-negativo {
+    color: #ff6b6b;
     font-weight: bold;
 }
 
@@ -513,7 +513,6 @@
    🔮 MODAL Y BUSCADOR DE MISIONES LIBRES (INTEGRACIÓN RPG)
    ========================================================================== */
 
-/* Fondo oscuro translúcido con efecto místico */
 #modal-buscador-mision {
   position: fixed;
   top: 0;
@@ -536,7 +535,6 @@
   opacity: 0;
 }
 
-/* Tarjeta interna del modal (Estilo Pergamino/Inventario RPG) */
 .modal-mision-content {
   background: linear-gradient(135deg, #1e1929 0%, #140e1b 100%);
   border: 2px solid #c5a059;
@@ -552,8 +550,7 @@
   font-family: 'Georgia', serif;
 }
 
-/* Títulos y textos dentro del modal */
-.modal-mision-content h2, 
+.modal-mision-content h2,
 .modal-mision-content h3 {
   font-family: 'Cinzel', serif;
   color: #ffd700;
@@ -562,7 +559,6 @@
   padding-bottom: 8px;
 }
 
-/* Botón de cierre (X) */
 #btn-cerrar-modal-mision {
   position: absolute;
   top: 1.2rem;
@@ -587,7 +583,6 @@
   border-color: #e74c3c;
 }
 
-/* Controles del buscador (Inputs y Botones) */
 .modal-mision-content input[type="text"],
 .modal-mision-content select,
 .modal-mision-content textarea {
@@ -611,7 +606,6 @@
   box-shadow: 0 0 8px rgba(197, 160, 89, 0.3);
 }
 
-/* Botón de acción principal dentro del modal */
 .modal-mision-content button.btn-accion,
 #btn-ejecutar-busqueda {
   background: linear-gradient(180deg, #dbb061 0%, #b58d3d 100%);
@@ -631,7 +625,6 @@
   transform: translateY(-1px);
 }
 
-/* Contenedor de resultados de Google Books */
 #resultados-busqueda-libros {
   max-height: 260px;
   overflow-y: auto;
@@ -642,7 +635,6 @@
   display: none;
 }
 
-/* Elemento individual de libro encontrado */
 .item-libro-resultado {
   display: flex;
   align-items: center;
@@ -695,7 +687,6 @@
     margin: 20px 0 12px 0;
 }
 
-/* Tarjeta individual de misión en perfil */
 .mision-card-rpg {
     background: linear-gradient(135deg, #181322 0%, #110d18 100%);
     border: 1px solid #4a385c;
@@ -719,7 +710,6 @@
     border-color: #2e7d32;
 }
 
-/* Contenido interno de la tarjeta */
 .mision-info-inner {
     display: flex;
     align-items: center;
@@ -749,7 +739,6 @@
     font-size: 0.8rem;
 }
 
-/* Botones de acción modernos y temáticos */
 .mision-acciones-rpg {
     display: flex;
     gap: 8px;
@@ -791,4 +780,129 @@
     background: #c62828;
     color: #fff;
     transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   🎒 MOCHILA Y OBJETOS EQUIPADOS
+   ========================================================================== */
+
+.card-mochila-rpg {
+    background: rgba(34, 24, 18, 0.85);
+    border: 1px solid #6e5226;
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    transition: transform 0.2s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.card-mochila-rpg.objeto-equipado {
+    background: linear-gradient(135deg, rgba(64, 44, 14, 0.95) 0%, rgba(32, 22, 12, 0.95) 100%);
+    border-color: #ffd700;
+    box-shadow:
+        0 0 14px rgba(255, 215, 0, 0.45),
+        0 0 26px rgba(243, 156, 18, 0.25),
+        inset 0 0 12px rgba(255, 215, 0, 0.16);
+}
+
+.icono-mochila-rpg {
+    font-size: 1.8rem;
+    flex-shrink: 0;
+}
+
+.info-mochila-rpg {
+    flex-grow: 1;
+}
+
+.cabecera-mochila-rpg {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.cabecera-mochila-rpg strong {
+    font-size: 0.92rem;
+    color: #f7fafc;
+}
+
+.badge-rareza-rpg {
+    font-size: 0.72rem;
+    color: #f6ad55;
+    font-weight: bold;
+}
+
+.badge-slot-rpg,
+.badge-tamano-rpg {
+    font-size: 0.72rem;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #e0d8c3;
+    border: 1px solid rgba(197, 160, 89, 0.35);
+}
+
+.badge-estado-equipo {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: bold;
+}
+
+.badge-estado-equipo.equipado {
+    background: rgba(255, 215, 0, 0.18);
+    color: #ffd700;
+    border: 1px solid #ffd700;
+    text-shadow: 0 0 8px rgba(255, 215, 0, 0.65);
+}
+
+.badge-estado-equipo.guardado {
+    background: rgba(163, 147, 181, 0.12);
+    color: #b8aac9;
+    border: 1px solid rgba(163, 147, 181, 0.3);
+}
+
+.efecto-mochila-rpg {
+    color: #e2d1b3;
+    font-size: 0.8rem;
+    display: block;
+}
+
+.btn-equipar-rpg {
+    font-family: 'Cinzel', serif;
+    font-weight: bold;
+    font-size: 0.78rem;
+    padding: 8px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+}
+
+.btn-equipar-rpg.no-equipado {
+    background: linear-gradient(180deg, #dbb061 0%, #b58d3d 100%);
+    color: #120c18;
+    border: 1px solid #ffd700;
+}
+
+.btn-equipar-rpg.no-equipado:hover {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+
+.btn-equipar-rpg.es-equipado {
+    background: #2b2113;
+    color: #ffd700;
+    border: 1px solid #ffd700;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.25);
+}
+
+.btn-equipar-rpg.es-equipado:hover {
+    background: #4a2020;
+    color: #ffb3b3;
+    border-color: #e74c3c;
 }

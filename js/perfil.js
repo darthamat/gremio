@@ -35,6 +35,21 @@ const DEFAULT_AVATAR_URL =
   "https://res.cloudinary.com/dwuokewzr/image/upload/f_auto/q_auto/copy_of_a599e021d2da1ca05dd6386f21028047_oar2gi.jpg";
 const DEFAULT_COVER_URL = "https://via.placeholder.com/150x220?text=Sin+Portada";
 
+// Límites de ranuras de equipamiento
+const LIMITES_EQUIPAMIENTO = {
+  pequeno: 10,
+  arma: 2,
+  escudo: 1,
+  armadura: 1,
+  casco: 1,
+  ropa: 1,
+  capa: 1,
+  anillo: 10,
+  varita: 1,
+  guante: 1,
+  zapatos: 1
+};
+
 let currentUserId = null;
 let currentUserDocRef = null;
 let misionesLocales = [];
@@ -50,6 +65,75 @@ function normalizarClave(texto) {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
+}
+
+function normalizarSlotObjeto(obj = {}) {
+  const rawSlot = normalizarClave(obj.slot || obj.tipoSlot || obj.categoriaSlot || "");
+  if (rawSlot && LIMITES_EQUIPAMIENTO[rawSlot] !== undefined) {
+    return rawSlot;
+  }
+  const tamano = normalizarClave(obj.tamano || "");
+  if (tamano === "pequeno") return "pequeno";
+  return "pequeno";
+}
+
+function normalizarTamanoObjeto(obj = {}) {
+  if (obj.tamano) return String(obj.tamano).trim();
+  const slot = normalizarSlotObjeto(obj);
+  if (slot === "pequeno" || slot === "anillo" || slot === "guante" || slot === "zapatos") {
+    return "Pequeño";
+  }
+  if (slot === "armadura" || slot === "escudo" || slot === "arma") {
+    return "Grande";
+  }
+  return "Mediano";
+}
+
+function obtenerObjetosEquipados(mochila = []) {
+  if (!Array.isArray(mochila)) return [];
+  return mochila.filter((item) => Boolean(item?.equipado));
+}
+
+function alternarEquipadoEnMochila(mochila = [], indice) {
+  const copia = mochila.map((item) => ({
+    ...item,
+    equipado: Boolean(item?.equipado)
+  }));
+
+  const objetivo = copia[indice];
+  if (!objetivo) {
+    return { ok: false, mochila: copia, mensaje: "No se encontró el objeto en la mochila." };
+  }
+
+  if (objetivo.equipado) {
+    objetivo.equipado = false;
+    return {
+      ok: true,
+      mochila: copia,
+      mensaje: `Has desequipado "${obtenerNombreItem(objetivo, "Objeto")}".`
+    };
+  }
+
+  const slot = normalizarSlotObjeto(objetivo);
+  const limite = LIMITES_EQUIPAMIENTO[slot] ?? 1;
+  const ocupados = copia.filter(
+    (item, idx) => idx !== indice && item.equipado && normalizarSlotObjeto(item) === slot
+  ).length;
+
+  if (ocupados >= limite) {
+    return {
+      ok: false,
+      mochila: copia,
+      mensaje: `Ya tienes el máximo equipado para "${slot}" (${ocupados}/${limite}). Desequipa otro antes.`
+    };
+  }
+
+  objetivo.equipado = true;
+  return {
+    ok: true,
+    mochila: copia,
+    mensaje: `Has equipado "${obtenerNombreItem(objetivo, "Objeto")}".`
+  };
 }
 
 function crearSlugLibro(titulo = "", autor = "") {
@@ -103,7 +187,7 @@ function obtenerFraseAleatoriaSeguidor(seg) {
 }
 
 function calcularBonificadoresEquipo(
-  mochila = [],
+  mochilaEquipada = [],
   seguidores = [],
   prestigioBase = 0,
   marcapaginasBase = 0,
@@ -115,11 +199,18 @@ function calcularBonificadoresEquipo(
   const bonosStats = {};
   const notasActivas = [];
 
-  for (const obj of mochila) {
+  for (const obj of mochilaEquipada) {
+    const fx = obj?.efectos || {};
+    if (typeof fx.prestigioBonus === "number") bonusPrestigioFijo += fx.prestigioBonus;
+    if (typeof fx.marcapaginasBonus === "number") bonusMarcapaginas += fx.marcapaginasBonus;
+    if (typeof fx.multiplicadorPrestigio === "number" && fx.multiplicadorPrestigio > 0) {
+      multiplicadorPrestigio = Math.max(multiplicadorPrestigio, fx.multiplicadorPrestigio);
+    }
+
     const clave = normalizarClave(`${obj?.id || ""} ${obtenerNombreItem(obj, "")}`);
 
     if (clave.includes("pluma_fenix") || clave.includes("pluma de fenix")) {
-      multiplicadorPrestigio *= 1.5;
+      multiplicadorPrestigio = Math.max(multiplicadorPrestigio, 1.5);
       notasActivas.push("Pluma de Fénix (x1.5 Prestigio)");
     }
 
@@ -144,8 +235,16 @@ function calcularBonificadoresEquipo(
     }
 
     if (clave.includes("grimorio")) {
-      multiplicadorPrestigio *= 1.25;
+      multiplicadorPrestigio = Math.max(multiplicadorPrestigio, 1.25);
       notasActivas.push("Grimorio (x1.25 Prestigio)");
+    }
+
+    const nombreObj = obtenerNombreItem(obj, "Objeto mágico");
+    if (
+      (fx.prestigioBonus || fx.marcapaginasBonus || fx.multiplicadorPrestigio) &&
+      !notasActivas.some((n) => n.startsWith(nombreObj))
+    ) {
+      notasActivas.push(`${nombreObj} (Activo)`);
     }
   }
 
@@ -246,9 +345,10 @@ async function cargarDatosAventurero(docRef) {
   const rasgosOrigen = data.estadisticas?.rasgos || data.rasgos || {};
   const cicatricesOrigen = data.estadisticas?.cicatrices || data.cicatrices || {};
   const mochilaActual = data.mochila || data.objetosMagicos || [];
+  const mochilaEquipada = obtenerObjetosEquipados(mochilaActual);
   const seguidoresActuales = data.seguidores || [];
 
-  const { bonosStats } = calcularBonificadoresEquipo(mochilaActual, seguidoresActuales, 0, 0, null);
+  const { bonosStats } = calcularBonificadoresEquipo(mochilaEquipada, seguidoresActuales, 0, 0, null);
   const atributosConEquipo = { ...(data.estadisticas?.atributos || {}) };
   for (const [stat, delta] of Object.entries(bonosStats)) {
     atributosConEquipo[stat] = (Number(atributosConEquipo[stat]) || 0) + delta;
@@ -259,7 +359,7 @@ async function cargarDatosAventurero(docRef) {
     atributos: atributosConEquipo,
     rasgos: rasgosOrigen,
     cicatrices: cicatricesOrigen,
-    mochila: mochilaActual,
+    mochila: mochilaEquipada,
     seguidores: seguidoresActuales
   };
 
@@ -277,13 +377,11 @@ function renderizarCronicaAventurero(estadisticas = {}) {
   try {
     const { tituloArquetipo, resumenTextual } = generarResumenEvolucion(estadisticas);
     const estado = calcularEstadoAventurero(
-  estadisticas.atributos || {},
-  estadisticas.rasgos || [],
-  estadisticas.cicatrices || [],
-  { semillaVariacion: currentUserId || "" }
-);
-
-
+      estadisticas.atributos || {},
+      estadisticas.rasgos || [],
+      estadisticas.cicatrices || [],
+      { semillaVariacion: currentUserId || "" }
+    );
 
     contenedor.innerHTML = `
       <div style="background: rgba(34, 24, 18, 0.88); border: 1px solid #b7791f; border-left: 4px solid #f6e05e; border-radius: 6px; padding: 14px 16px; margin-bottom: 16px;">
@@ -501,7 +599,8 @@ async function resolverFinalizacionLectura({
     if (!objetoYaExisteEnMochila(mochilaActualizada, encuentro.recompensaObjeto)) {
       mochilaActualizada.push({
         ...encuentro.recompensaObjeto,
-        nombre: nombreObj
+        nombre: nombreObj,
+        equipado: Boolean(encuentro.recompensaObjeto?.equipado)
       });
       const rarezaTexto = encuentro.recompensaObjeto.rareza || encuentro.recompensaObjeto.rarity || "";
       const efectoTexto = encuentro.recompensaObjeto.efecto || encuentro.recompensaObjeto.descripcion || "";
@@ -538,8 +637,9 @@ async function resolverFinalizacionLectura({
     }
   }
 
+  const mochilaEquipada = obtenerObjetosEquipados(mochilaActualizada);
   const { prestigioFinal, marcapaginasFinal, notasActivas } = calcularBonificadoresEquipo(
-    mochilaActualizada,
+    mochilaEquipada,
     nuevosSeguidores,
     prestigioBase,
     marcapaginasBase,
@@ -904,6 +1004,33 @@ function inicializarAvatar() {
   });
 }
 
+async function alternarEquipoObjetoPerfil(index) {
+  if (!currentUserDocRef) return;
+
+  const snap = await getDoc(currentUserDocRef);
+  if (!snap.exists()) return;
+
+  const data = snap.data();
+  const mochilaBruta = Array.isArray(data.mochila)
+    ? data.mochila
+    : Array.isArray(data.objetosMagicos)
+    ? data.objetosMagicos
+    : [];
+
+  const resultado = alternarEquipadoEnMochila(mochilaBruta, index);
+  if (!resultado.ok) {
+    alert(`⚠️ ${resultado.mensaje}`);
+    return;
+  }
+
+  await updateDoc(currentUserDocRef, {
+    mochila: resultado.mochila,
+    objetosMagicos: resultado.mochila
+  });
+
+  await cargarDatosAventurero(currentUserDocRef);
+}
+
 function renderizarMochilaYSeguidores(dataAventurero) {
   const contenedorObjetos = document.getElementById("contenedor-objetos-mochila");
   const contenedorSeguidores = document.getElementById("contenedor-seguidores-perfil");
@@ -912,7 +1039,10 @@ function renderizarMochilaYSeguidores(dataAventurero) {
   const objetos = [];
   objetosBrutos.forEach((obj) => {
     if (!objetoYaExisteEnMochila(objetos, obj)) {
-      objetos.push(obj);
+      objetos.push({
+        ...obj,
+        equipado: Boolean(obj?.equipado)
+      });
     }
   });
 
@@ -921,26 +1051,48 @@ function renderizarMochilaYSeguidores(dataAventurero) {
       contenedorObjetos.innerHTML = `<p style="font-style: italic; color: #a393b5; font-size: 0.9rem;">Ningún artefacto mágico guardado.</p>`;
     } else {
       contenedorObjetos.innerHTML = objetos
-        .map((obj) => {
+        .map((obj, index) => {
           const icono = obj.icono || "🎁";
           const nombre = obtenerNombreItem(obj, "Artefacto Mágico");
           const efecto = obj.efecto || obj.descripcion || obj.desc || "Sin efecto descrito en los tomos.";
           const rareza = obj.rareza || obj.rarity || "";
-          const rarezaHtml = rareza
-            ? `<span style="font-size: 0.7rem; color: #f6ad55; font-weight: bold;">[${rareza}]</span>`
-            : "";
+          const slot = normalizarSlotObjeto(obj);
+          const tamano = normalizarTamanoObjeto(obj);
+          const estaEquipado = Boolean(obj.equipado);
 
           return `
-            <div style="background: rgba(34, 24, 18, 0.85); border: 1px solid #b7791f; border-radius: 6px; padding: 10px; display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-              <span style="font-size: 1.8rem;">${icono}</span>
-              <div>
-                <strong style="font-size: 0.9rem; color: #f7fafc; display: block;">${nombre} ${rarezaHtml}</strong>
-                <small style="color: #e2d1b3; font-size: 0.78rem;">${efecto}</small>
+            <div class="card-mochila-rpg ${estaEquipado ? "objeto-equipado" : ""}">
+              <span class="icono-mochila-rpg">${icono}</span>
+              <div class="info-mochila-rpg">
+                <div class="cabecera-mochila-rpg">
+                  <strong>${nombre}</strong>
+                  ${rareza ? `<span class="badge-rareza-rpg">[${rareza}]</span>` : ""}
+                  <span class="badge-slot-rpg">Tipo: ${slot}</span>
+                  <span class="badge-tamano-rpg">Tamaño: ${tamano}</span>
+                  <span class="badge-estado-equipo ${estaEquipado ? "equipado" : "guardado"}">
+                    ${estaEquipado ? "✦ Equipado" : "En mochila"}
+                  </span>
+                </div>
+                <small class="efecto-mochila-rpg">${efecto}</small>
               </div>
+              <button
+                type="button"
+                class="btn-equipar-rpg ${estaEquipado ? "es-equipado" : "no-equipado"}"
+                data-index-mochila="${index}"
+              >
+                ${estaEquipado ? "Desequipar" : "Equipar"}
+              </button>
             </div>
           `;
         })
         .join("");
+
+      contenedorObjetos.querySelectorAll("[data-index-mochila]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          const idx = Number(e.currentTarget.getAttribute("data-index-mochila"));
+          alternarEquipoObjetoPerfil(idx);
+        });
+      });
     }
   }
 
