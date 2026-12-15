@@ -1,3 +1,19 @@
+:root {
+  --bg-dark: #0d0c10;
+  --bg-card: rgba(25, 22, 34, 0.85);
+  --paper-bg: #f4e8c1;
+  --paper-border: #c8b27c;
+  --gold-primary: #d4af37;
+  --gold-light: #f3e5ab;
+  --gold-glow: rgba(212, 175, 55, 0.4);
+  --text-dark: #2b1e10;
+  --text-light: #e0d7c6;
+  --blue-magic: #4aa3df;
+  --font-title: 'Cinzel', serif;
+  --font-body: 'MedievalSharp', cursive, Georgia, serif;
+}
+
+
 /* ==========================================================================
    🏰 HOJA DE ESTILOS DEL PERFIL Y HOJA DE PERSONAJE (RPG)
    ========================================================================== */
@@ -905,4 +921,17 @@
     background: #4a2020;
     color: #ffb3b3;
     border-color: #e74c3c;
+}
+
+body.dashboard-body {
+  background-color: var(--bg-dark);
+  background-image: 
+    radial-gradient(circle at 50% 30%, rgba(30, 25, 50, 0.8) 0%, rgba(10, 10, 15, 0.95) 100%);
+  color: var(--text-light);
+  font-family: var(--font-body);
+  margin: 0;
+  padding: 20px;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
 }

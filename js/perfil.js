@@ -1005,7 +1005,7 @@ function inicializarAvatar() {
   });
 }
 
-async function alternarEquipoObjetoPerfil(index) {
+async function alternarEquipoObjetoPerfil(indexReal) {
   if (!currentUserDocRef) return;
 
   const snap = await getDoc(currentUserDocRef);
@@ -1018,7 +1018,7 @@ async function alternarEquipoObjetoPerfil(index) {
     ? data.objetosMagicos
     : [];
 
-  const resultado = alternarEquipadoEnMochila(mochilaBruta, index);
+  const resultado = alternarEquipadoEnMochila(mochilaBruta, indexReal);
   if (!resultado.ok) {
     alert(`⚠️ ${resultado.mensaje}`);
     return;
@@ -1038,11 +1038,12 @@ function renderizarMochilaYSeguidores(dataAventurero) {
 
   const objetosBrutos = dataAventurero.mochila || dataAventurero.objetosMagicos || [];
   const objetos = [];
-  objetosBrutos.forEach((obj) => {
+  objetosBrutos.forEach((obj, indiceReal) => {
     if (!objetoYaExisteEnMochila(objetos, obj)) {
       objetos.push({
         ...obj,
-        equipado: Boolean(obj?.equipado)
+        equipado: Boolean(obj?.equipado),
+        _indiceReal: indiceReal
       });
     }
   });
@@ -1052,7 +1053,7 @@ function renderizarMochilaYSeguidores(dataAventurero) {
       contenedorObjetos.innerHTML = `<p style="font-style: italic; color: #a393b5; font-size: 0.9rem;">Ningún artefacto mágico guardado.</p>`;
     } else {
       contenedorObjetos.innerHTML = objetos
-        .map((obj, index) => {
+        .map((obj) => {
           const icono = obj.icono || "🎁";
           const nombre = obtenerNombreItem(obj, "Artefacto Mágico");
           const efecto = obj.efecto || obj.descripcion || obj.desc || "Sin efecto descrito en los tomos.";
@@ -1079,7 +1080,7 @@ function renderizarMochilaYSeguidores(dataAventurero) {
               <button
                 type="button"
                 class="btn-equipar-rpg ${estaEquipado ? "es-equipado" : "no-equipado"}"
-                data-index-mochila="${index}"
+                data-index-mochila="${obj._indiceReal}"
               >
                 ${estaEquipado ? "Desequipar" : "Equipar"}
               </button>
@@ -1090,8 +1091,8 @@ function renderizarMochilaYSeguidores(dataAventurero) {
 
       contenedorObjetos.querySelectorAll("[data-index-mochila]").forEach((btn) => {
         btn.addEventListener("click", (e) => {
-          const idx = Number(e.currentTarget.getAttribute("data-index-mochila"));
-          alternarEquipoObjetoPerfil(idx);
+          const idxReal = Number(e.currentTarget.getAttribute("data-index-mochila"));
+          alternarEquipoObjetoPerfil(idxReal);
         });
       });
     }
