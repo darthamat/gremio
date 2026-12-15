@@ -14,7 +14,7 @@ import {
 import { app } from "./firebase-config.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
-import { BANCO_SEGUIDORES } from "./objetosData.js";
+import { BANCO_SEGUIDORES, calcularBonosObjetosEnLectura } from "./objetosData.js";
 
 const db = getFirestore(app);
 
@@ -26,7 +26,10 @@ const COLORES_GENERO_LOMO = {
   "ciencia ficción": "#2980b9",
   "ciencia ficcion": "#2980b9",
   "historia": "#d35400",
+  "histórica": "#d35400",
+  "historica": "#d35400",
   "misterio": "#8e44ad",
+  "novela negra": "#8e44ad",
   "terror": "#000000",
   "default": "#8b263e"
 };
@@ -79,6 +82,42 @@ export function generarIdLibro(datosLibro = {}) {
   );
 }
 
+function calcularRecompensasConObjetos({
+  userData = {},
+  genero = "",
+  paginas = 0,
+  esReto = false,
+  prestigioBase = 0,
+  xpBase = 0,
+  marcapaginasBase = 0
+}) {
+  const mochila = Array.isArray(userData?.mochila) && userData.mochila.length > 0
+    ? userData.mochila
+    : Array.isArray(userData?.objetosMagicos)
+    ? userData.objetosMagicos
+    : [];
+
+  const bonos = calcularBonosObjetosEnLectura(mochila, {
+    genero,
+    paginas,
+    esReto
+  });
+
+  const prestigioFinal =
+    Math.max(0, Math.round(prestigioBase * bonos.multiplicadorPrestigio)) + bonos.prestigioBonus;
+  const xpFinal =
+    Math.max(0, Math.round(xpBase * bonos.multiplicadorXp)) + bonos.xpBonus;
+  const marcapaginasFinal =
+    Math.max(0, Math.round(marcapaginasBase)) + bonos.marcapaginasBonus;
+
+  return {
+    prestigio: prestigioFinal,
+    xp: xpFinal,
+    marcapaginas: marcapaginasFinal,
+    objetosAplicados: bonos.objetosAplicados
+  };
+}
+
 async function actualizarAtlasGenero(userId, genero, tituloLibro, sumarLibro = true) {
   if (!genero) return;
   const generoId = normalizarClave(genero) || "fantasia";
@@ -97,7 +136,11 @@ async function actualizarAtlasGenero(userId, genero, tituloLibro, sumarLibro = t
   await setDoc(atlasRef, payload, { merge: true });
 }
 
-async function persistirLibroEnBibliotecaYPerfil(userId, datosLibro, { esReto = false, retoId = null, esMisionSecundaria = false, sumarContadores = true }) {
+async function persistirLibroEnBibliotecaYPerfil(
+  userId,
+  datosLibro,
+  { esReto = false, retoId = null, esMisionSecundaria = false, sumarContadores = true }
+) {
   const libroId = datosLibro.id || generarIdLibro(datosLibro);
   const genero = datosLibro.genero || "Fantasía";
   const generoNorm = normalizarClave(genero);
@@ -109,7 +152,10 @@ async function persistirLibroEnBibliotecaYPerfil(userId, datosLibro, { esReto = 
 
   const libroRef = doc(db, "biblioteca", libroId);
   const libroSnap = await getDoc(libroRef);
-  const yaEraLectorGlobal = libroSnap.exists() && Array.isArray(libroSnap.data()?.lectores) && libroSnap.data().lectores.includes(userId);
+  const yaEraLectorGlobal =
+    libroSnap.exists() &&
+    Array.isArray(libroSnap.data()?.lectores) &&
+    libroSnap.data().lectores.includes(userId);
 
   const datosGlobal = {
     titulo,
@@ -178,32 +224,52 @@ async function persistirLibroEnBibliotecaYPerfil(userId, datosLibro, { esReto = 
 export async function registrarLecturaLibre(usuarioUid, datosLibro = {}) {
   try {
     const paginas = Number(datosLibro.paginas) || 0;
+    const genero = datosLibro.genero || "Fantasía";
     const libroId = datosLibro.id || generarIdLibro(datosLibro);
     const miLibroRef = doc(db, "aventureros", usuarioUid, "misLibros", libroId);
     const yaRegistrado = (await getDoc(miLibroRef)).exists();
 
-    const bonusPrestigio = paginas > 0 ? Math.floor(Math.random() * paginas) + 1 : 0;
-    const prestigioGanado = paginas + bonusPrestigio;
-    const marcapaginasGanados = paginas > 0 ? Math.floor(Math.random() * paginas) + 1 : 1;
-
     const userRef = doc(db, "aventureros", usuarioUid);
-    await updateDoc(userRef, {
-      prestigio: increment(prestigioGanado),
-      marcapaginas: increment(marcapaginasGanados)
+    const userSnap = await getDoc(userRef);
+    const userData = userSnap.exists() ? userSnap.data() : {};
+
+    const bonusPrestigio = paginas > 0 ? Math.floor(Math.random() * paginas) + 1 : 0;
+    const prestigioBase = paginas + bonusPrestigio;
+    const marcapaginasBase = paginas > 0 ? Math.floor(Math.random() * paginas) + 1 : 1;
+
+    const recompensas = calcularRecompensasConObjetos({
+      userData,
+      genero,
+      paginas,
+      esReto: false,
+      prestigioBase,
+      xpBase: 0,
+      marcapaginasBase
     });
+
+    const updatesUsuario = {
+      prestigio: increment(recompensas.prestigio),
+      marcapaginas: increment(recompensas.marcapaginas)
+    };
+    if (recompensas.xp > 0) {
+      updatesUsuario.xp = increment(recompensas.xp);
+    }
+
+    await updateDoc(userRef, updatesUsuario);
 
     await persistirLibroEnBibliotecaYPerfil(
       usuarioUid,
-      { ...datosLibro, id: libroId },
+      { ...datosLibro, id: libroId, genero, paginas },
       { esReto: false, retoId: null, sumarContadores: !yaRegistrado }
     );
 
     return {
       exito: true,
       libroId,
-      prestigio: prestigioGanado,
-      marcapaginas: marcapaginasGanados,
-      xp: 0,
+      prestigio: recompensas.prestigio,
+      marcapaginas: recompensas.marcapaginas,
+      xp: recompensas.xp,
+      objetosAplicados: recompensas.objetosAplicados,
       yaRegistrado
     };
   } catch (error) {
@@ -231,19 +297,32 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
     const resultadoCombate = await mostrarModalEncuentro(encuentro);
 
     const factorVictoria = resultadoCombate?.victorioso === false ? 0.5 : 1;
-    const prestigioGanado = Math.max(10, Math.round((paginas * 0.5 + 100) * factorVictoria));
-    const marcapaginasGanados = Math.max(1, Math.round((Math.floor(paginas / 25) + 1) * factorVictoria));
+    const prestigioBase = Math.max(10, Math.round((paginas * 0.5 + 100) * factorVictoria));
+    const marcapaginasBase = Math.max(1, Math.round((Math.floor(paginas / 25) + 1) * factorVictoria));
 
     const userRef = doc(db, "aventureros", usuarioUid);
     const userSnap = await getDoc(userRef);
+    const userData = userSnap.exists() ? userSnap.data() : {};
+
+    const recompensas = calcularRecompensasConObjetos({
+      userData,
+      genero,
+      paginas,
+      esReto: true,
+      prestigioBase,
+      xpBase: 0,
+      marcapaginasBase
+    });
 
     const actualizacionesUsuario = {
-      prestigio: increment(prestigioGanado),
-      marcapaginas: increment(marcapaginasGanados)
+      prestigio: increment(recompensas.prestigio),
+      marcapaginas: increment(recompensas.marcapaginas)
     };
+    if (recompensas.xp > 0) {
+      actualizacionesUsuario.xp = increment(recompensas.xp);
+    }
 
     if (userSnap.exists()) {
-      const userData = userSnap.data();
       const mochilaActual = [...(userData.mochila || userData.objetosMagicos || [])];
       const seguidoresActuales = [...(userData.seguidores || [])];
 
@@ -284,7 +363,16 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
       { esReto: true, retoId, sumarContadores: !yaRegistrado }
     );
 
-    return { exito: true, libroId, encuentro, prestigioGanado, marcapaginasGanados, yaRegistrado };
+    return {
+      exito: true,
+      libroId,
+      encuentro,
+      prestigioGanado: recompensas.prestigio,
+      marcapaginasGanados: recompensas.marcapaginas,
+      xpGanada: recompensas.xp,
+      objetosAplicados: recompensas.objetosAplicados,
+      yaRegistrado
+    };
   } catch (error) {
     console.error("Error al registrar reto con enfrentamiento en gestorLibros:", error);
     return { exito: false, error };
@@ -361,13 +449,29 @@ export async function unirseAMisionSecundaria(userId, misionId) {
       usuariosAceptaron: arrayUnion(userId)
     });
 
-    const bonoClan = 100;
     const userRef = doc(db, "aventureros", userId);
-    await updateDoc(userRef, {
-      prestigio: increment(bonoClan)
+    const userSnap = await getDoc(userRef);
+    const userData = userSnap.exists() ? userSnap.data() : {};
+
+    const recompensas = calcularRecompensasConObjetos({
+      userData,
+      genero: datosMision.genero || "",
+      paginas: Number(datosMision.paginas) || 0,
+      esReto: false,
+      prestigioBase: 100,
+      xpBase: 0,
+      marcapaginasBase: 0
     });
 
-    return { exito: true, bonoClan };
+    await updateDoc(userRef, {
+      prestigio: increment(recompensas.prestigio)
+    });
+
+    return {
+      exito: true,
+      bonoClan: recompensas.prestigio,
+      objetosAplicados: recompensas.objetosAplicados
+    };
   } catch (error) {
     console.error("Error al unirse a la misión secundaria:", error);
     return { exito: false, error };
@@ -383,14 +487,48 @@ export async function registrarLibroEnBibliotecaYAtlas(userId, datosLibro = {}) 
     const miLibroRef = doc(db, "aventureros", userId, "misLibros", libroId);
     const yaRegistrado = (await getDoc(miLibroRef)).exists();
 
-    await persistirLibroEnBibliotecaYPerfil(userId, { ...datosLibro, id: libroId }, {
+    const paginas = Number(datosLibro.paginas) || 0;
+    const genero = datosLibro.genero || "Fantasía";
+
+    const userRef = doc(db, "aventureros", userId);
+    const userSnap = await getDoc(userRef);
+    const userData = userSnap.exists() ? userSnap.data() : {};
+
+    const recompensas = calcularRecompensasConObjetos({
+      userData,
+      genero,
+      paginas,
       esReto: false,
-      retoId: null,
-      esMisionSecundaria: true,
-      sumarContadores: !yaRegistrado
+      prestigioBase: 0,
+      xpBase: 0,
+      marcapaginasBase: 0
     });
 
-    return { exito: true, libroId, yaRegistrado };
+    if (!yaRegistrado && (recompensas.prestigio > 0 || recompensas.xp > 0 || recompensas.marcapaginas > 0)) {
+      const updatesExtra = {};
+      if (recompensas.prestigio > 0) updatesExtra.prestigio = increment(recompensas.prestigio);
+      if (recompensas.xp > 0) updatesExtra.xp = increment(recompensas.xp);
+      if (recompensas.marcapaginas > 0) updatesExtra.marcapaginas = increment(recompensas.marcapaginas);
+      await updateDoc(userRef, updatesExtra);
+    }
+
+    await persistirLibroEnBibliotecaYPerfil(
+      userId,
+      { ...datosLibro, id: libroId, genero, paginas },
+      {
+        esReto: false,
+        retoId: null,
+        esMisionSecundaria: true,
+        sumarContadores: !yaRegistrado
+      }
+    );
+
+    return {
+      exito: true,
+      libroId,
+      yaRegistrado,
+      objetosAplicados: recompensas.objetosAplicados
+    };
   } catch (error) {
     console.error("Error registrando libro en biblioteca/atlas:", error);
     return { exito: false, error };

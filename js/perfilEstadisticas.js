@@ -1,5 +1,14 @@
 // js/perfilEstadisticas.js
 
+function escaparHtml(texto) {
+  return String(texto ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function obtenerNombreItem(item, fallback = "Desconocido") {
   if (!item || typeof item !== "object") return String(item || fallback);
   return String(item.nombre || item.titulo || item.rasgo || item.cicatriz || fallback).trim();
@@ -14,11 +23,11 @@ function normalizarListaEfectos(datos, tipoOrigen = "huella") {
       if (typeof item === "string") {
         return { nombre: item, acumulaciones: 1, modificadores: {}, tipoOrigen };
       }
-      const cant = Number(item.contador || item.acumulaciones || item.nivel || item.cantidad) || 1;
+      const cant = Number(item?.contador || item?.acumulaciones || item?.nivel || item?.cantidad) || 1;
       return {
         nombre: obtenerNombreItem(item, "Desconocido"),
         acumulaciones: cant,
-        modificadores: item.modificadores || item.stats || item.efectos || {},
+        modificadores: item?.modificadores || item?.stats || item?.efectos || {},
         tipoOrigen
       };
     });
@@ -107,7 +116,7 @@ export function renderizarAtributosAcordeon(contenedor, rasgos = {}, cicatrices 
           const signo = valTotal > 0 ? `+${valTotal}` : `${valTotal}`;
           const claseColor = valTotal > 0 ? "tt-positivo" : "tt-negativo";
           const etiquetaCant = mostrarCant ? ` (+${entry.acumulaciones})` : "";
-          lineasDesglose += `<div class="tt-linea"><span>${prefijoIcono} ${entry.nombre}${etiquetaCant}:</span> <span class="${claseColor}">${signo}</span></div>`;
+          lineasDesglose += `<div class="tt-linea"><span>${prefijoIcono} ${escaparHtml(entry.nombre)}${etiquetaCant}:</span> <span class="${claseColor}">${signo}</span></div>`;
         }
       });
     };
@@ -124,13 +133,12 @@ export function renderizarAtributosAcordeon(contenedor, rasgos = {}, cicatrices 
     if (modTotal > 0) claseMod = "mod-positivo";
     if (modTotal < 0) claseMod = "mod-negativo";
 
-    let claseCardEspecial = "";
-    if (modTotal < -2) claseCardEspecial = "atributo-locura";
+    const claseCardEspecial = modTotal < -2 ? "atributo-locura" : "";
 
     htmlAtributos += `
       <div class="card-dnd ${claseCardEspecial}">
         <div class="tooltip-atributo">
-          <div class="tt-titulo">${attr.icono} Desglose de ${attr.nombre}</div>
+          <div class="tt-titulo">${attr.icono} Desglose de ${escaparHtml(attr.nombre)}</div>
           ${lineasDesglose}
           <div class="tt-linea tt-total">
             <span>Valor Final:</span>
@@ -140,7 +148,7 @@ export function renderizarAtributosAcordeon(contenedor, rasgos = {}, cicatrices 
 
         <div class="card-header-dnd">
           <span>${attr.icono}</span>
-          <span>${attr.nombre}</span>
+          <span>${escaparHtml(attr.nombre)}</span>
         </div>
 
         <div class="valor-total ${modTotal > 0 ? "texto-epico" : modTotal < 0 ? "texto-locura" : ""}">
