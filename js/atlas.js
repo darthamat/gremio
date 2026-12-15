@@ -1,13 +1,11 @@
 // js/atlas.js
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { 
-  getFirestore, 
-  collection, 
-  getDocs, 
+import {
+  getFirestore,
+  collection,
+  getDocs,
   doc,
-  getDoc,
-  query, 
-  where 
+  getDoc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 
@@ -22,13 +20,12 @@ const cacheAventureros = {};
  * basándose en la cantidad total de libros leídos.
  */
 function calcularDimensionesTablero(totalLibros) {
-  let filas = 14;
-  let cols = 18;
+  let filas = 16;
+  let cols = 16;
 
-  // Mientras la cantidad de libros ocupe más del 65% de la capacidad del mapa, expandimos
-  while (totalLibros >= (filas * cols) * 0.65) {
-    filas += 2; // Añade filas en pares para mantener el patrón intercalado
-    cols += 2;  // Añade columnas
+  while (totalLibros >= filas * cols * 0.65) {
+    filas += 2;
+    cols += 2;
   }
 
   return { filas, cols };
@@ -44,9 +41,9 @@ function obtenerSemillasIniciales(filas, cols) {
   return {
     fantasia: { f: 1, c: 1 },
     misterio: { f: 1, c: cols - 2 },
-    ciencia:  { f: filas - 2, c: 1 },
-    erudito:  { f: filas - 2, c: cols - 2 },
-    ficcion:  { f: centroFila, c: centroCol }
+    ciencia: { f: filas - 2, c: 1 },
+    erudito: { f: filas - 2, c: cols - 2 },
+    ficcion: { f: centroFila, c: centroCol }
   };
 }
 
@@ -79,15 +76,17 @@ function normalizarGenero(genero = "") {
 
 function obtenerVecinos(f, c, maxFilas, maxCols) {
   const esPar = f % 2 === 0;
-  const desplazamientos = esPar ? [
-    [-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]
-  ] : [
-    [-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]
-  ];
+  const desplazamientos = esPar
+    ? [
+        [-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]
+      ]
+    : [
+        [-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]
+      ];
 
   return desplazamientos
     .map(([df, dc]) => ({ f: f + df, c: c + dc }))
-    .filter(p => p.f >= 0 && p.f < maxFilas && p.c >= 0 && p.c < maxCols);
+    .filter((p) => p.f >= 0 && p.f < maxFilas && p.c >= 0 && p.c < maxCols);
 }
 
 function buscarCasillaCrecimiento(matriz, genero, filas, cols) {
@@ -110,10 +109,10 @@ function buscarCasillaCrecimiento(matriz, genero, filas, cols) {
     }
   }
 
-  let candidatosLibres = [];
-  celdasReino.forEach(celda => {
+  const candidatosLibres = [];
+  celdasReino.forEach((celda) => {
     const vecinos = obtenerVecinos(celda.f, celda.c, filas, cols);
-    vecinos.forEach(v => {
+    vecinos.forEach((v) => {
       if (!matriz[v.f][v.c]) {
         candidatosLibres.push(v);
       }
@@ -124,7 +123,7 @@ function buscarCasillaCrecimiento(matriz, genero, filas, cols) {
     return candidatosLibres[Math.floor(Math.random() * candidatosLibres.length)];
   }
 
-  let casillasVacias = [];
+  const casillasVacias = [];
   for (let f = 0; f < filas; f++) {
     for (let c = 0; c < cols; c++) {
       if (!matriz[f][c]) casillasVacias.push({ f, c });
@@ -142,27 +141,28 @@ onAuthStateChanged(auth, async (user) => {
 async function renderizarMapaHex(uid) {
   const contenedor = document.getElementById("hex-grid-contenedor");
   if (!contenedor) return;
+
+  // Separar todo el mapa respecto al marco sin añadir margen entre hexágonos
+  contenedor.style.padding = "52px 64px";
+  contenedor.style.boxSizing = "border-box";
+  contenedor.style.overflow = "visible";
   contenedor.innerHTML = "";
 
   try {
     const bibliotecaRef = collection(db, "biblioteca");
-    
-    // 1. Obtener libros leídos globales
     const snapshot = await getDocs(bibliotecaRef);
 
-    let lecturasGlobales = [];
-    snapshot.forEach(docSnap => {
+    const lecturasGlobales = [];
+    snapshot.forEach((docSnap) => {
       const data = docSnap.data();
       if (Array.isArray(data.lectores) && data.lectores.length > 0) {
         lecturasGlobales.push(data);
       }
     });
 
-    // 2. Calcular las dimensiones dinámicas según el número de lecturas
     const { filas, cols } = calcularDimensionesTablero(lecturasGlobales.length);
-    let matriz = Array.from({ length: filas }, () => Array(cols).fill(null));
+    const matriz = Array.from({ length: filas }, () => Array(cols).fill(null));
 
-    // 3. Procesar y posicionar cada libro en la matriz expandible
     for (const libro of lecturasGlobales) {
       const generoTexto = libro.genero || "Ficción";
       const generoKey = normalizarGenero(generoTexto);
@@ -184,7 +184,6 @@ async function renderizarMapaHex(uid) {
       }
     }
 
-    // 4. Renderizado del Grid Hexagonal según el nuevo tamaño
     for (let f = 0; f < filas; f++) {
       const filaDiv = document.createElement("div");
       filaDiv.classList.add("hex-fila");
@@ -193,19 +192,24 @@ async function renderizarMapaHex(uid) {
         const hexDiv = document.createElement("div");
         hexDiv.classList.add("hexagono");
 
+        if (f <= 1) hexDiv.classList.add("hex-borde-superior");
+        if (f >= filas - 2) hexDiv.classList.add("hex-borde-inferior");
+        if (c <= 1) hexDiv.classList.add("hex-borde-izquierdo");
+        if (c >= cols - 2) hexDiv.classList.add("hex-borde-derecho");
+
         const datosCelda = matriz[f][c];
 
         if (datosCelda) {
           hexDiv.classList.add(`hex-${datosCelda.generoKey}`);
           if (datosCelda.esReto) hexDiv.classList.add("hex-es-reto");
-          
+
           const nodoCentral = document.createElement("div");
           nodoCentral.classList.add("hex-nodo-central");
 
           const tooltip = document.createElement("div");
           tooltip.classList.add("tooltip-text");
           tooltip.innerHTML = `
-            <strong>📖 ${datosCelda.titulo}</strong> ${datosCelda.esReto ? '🛡️ (Reto del Gremio)' : ''}<br>
+            <strong>📖 ${datosCelda.titulo}</strong> ${datosCelda.esReto ? "🛡️ (Reto del Gremio)" : ""}<br>
             <em>Cronista: ${datosCelda.autor}</em><br>
             <em>Pionero: ${datosCelda.primerLector}</em><br>
             📄 <strong>${datosCelda.paginas} páginas</strong>
@@ -213,13 +217,12 @@ async function renderizarMapaHex(uid) {
 
           hexDiv.appendChild(nodoCentral);
           hexDiv.appendChild(tooltip);
-
         } else {
           hexDiv.classList.add("hex-vacio");
           const tooltipVacio = document.createElement("div");
           tooltipVacio.classList.add("tooltip-text");
           tooltipVacio.textContent = "🗺️ Territorio sin explorar";
-          
+
           hexDiv.appendChild(tooltipVacio);
         }
 
@@ -227,7 +230,6 @@ async function renderizarMapaHex(uid) {
       }
       contenedor.appendChild(filaDiv);
     }
-
   } catch (error) {
     console.error("Error al cargar el Atlas Hexagonal:", error);
   }

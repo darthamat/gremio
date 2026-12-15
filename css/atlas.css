@@ -100,35 +100,15 @@
   background: #0d0c0a;
   border: 2px solid #8c6d3b;
   border-radius: 8px;
-  padding: 50px 20px;
-  min-height: 480px;
+  padding: 65px 40px;
+  min-height: 580px;
   display: flex;
   justify-content: center;
   align-items: center;
-  /* overflow: visible !important; */
-  overflow: auto; 
+  overflow: visible;
   box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.9);
-}
-
-/* Personalización de las barras de scroll con estética medieval/oscura */
-.mapa-hex-card::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.mapa-hex-card::-webkit-scrollbar-track {
-  background: #080705;
-  border-radius: 4px;
-}
-
-.mapa-hex-card::-webkit-scrollbar-thumb {
-  background: #8c6d3b;
-  border-radius: 4px;
-  border: 1px solid #d4af37;
-}
-
-.mapa-hex-card::-webkit-scrollbar-thumb:hover {
-  background: #c5a059;
+  position: relative;
+  z-index: 1;
 }
 
 .hex-grid-contenedor {
@@ -136,27 +116,25 @@
   flex-direction: column;
   align-items: center;
   position: relative;
-  overflow: visible !important;
+  overflow: visible;
 }
 
 .hex-fila {
   display: flex;
-  /* Encaje vertical exacto para 60px de altura (25% solapamiento = -15px) */
   margin-bottom: -15px;
   position: relative;
   z-index: 1;
+  overflow: visible;
 }
 
 .hex-fila:hover {
   z-index: 200;
 }
 
-/* Desplazamiento horizontal exacto para la mitad de (52px de ancho + 2px margen) */
 .hex-fila:nth-child(even) {
   transform: translateX(27px);
 }
 
-/* Contenedor principal (caja transparente que sirve de ancla) */
 .hexagono {
   width: 52px;
   height: 60px;
@@ -164,11 +142,10 @@
   margin: 0 1px;
   cursor: pointer;
   z-index: 2;
-  overflow: visible !important;
-  background: transparent !important; /* Evita que el contenedor tenga fondo rectangular */
+  overflow: visible;
+  background: transparent;
 }
 
-/* Dibujo geométrico del hexágono apuntado (Pointy-topped) */
 .hexagono::before {
   content: "";
   position: absolute;
@@ -176,13 +153,11 @@
   left: 0;
   width: 100%;
   height: 100%;
-  /* Geometría de hexágono apuntado */
   clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
   transition: transform 0.2s ease, filter 0.2s ease;
   z-index: 1;
 }
 
-/* Efecto hover sobre la figura */
 .hexagono:hover {
   z-index: 500;
 }
@@ -192,7 +167,6 @@
   filter: brightness(1.3);
 }
 
-/* Colores aplicados EXCLUSIVAMENTE al pseudo-elemento del hexágono */
 .hex-vacio::before     { background-color: #1c1a17; }
 .hex-fantasia::before  { background-color: #2e7d32; }
 .hex-misterio::before  { background-color: #6a1b9a; }
@@ -200,7 +174,6 @@
 .hex-erudito::before   { background-color: #c5a059; }
 .hex-ficcion::before   { background-color: #db2822; }
 
-/* Colores para la Leyenda (que sí utiliza elementos span normales) */
 .dot.hex-vacio     { background-color: #1c1a17; }
 .dot.hex-fantasia  { background-color: #2e7d32; }
 .dot.hex-misterio  { background-color: #6a1b9a; }
@@ -259,8 +232,24 @@
   white-space: normal;
 }
 
-/* Mostrar tooltip al pasar por encima */
 .hexagono:hover .tooltip-text {
   visibility: visible;
   opacity: 1;
+}
+
+/* Evita que el tooltip se salga por los bordes del marco */
+.hex-borde-superior:hover .tooltip-text {
+  bottom: auto;
+  top: 115%;
+}
+
+.hex-borde-izquierdo:hover .tooltip-text {
+  left: 0;
+  transform: translateX(0);
+}
+
+.hex-borde-derecho:hover .tooltip-text {
+  left: auto;
+  right: 0;
+  transform: translateX(0);
 }
