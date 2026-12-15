@@ -245,12 +245,14 @@ async function cargarDatosAventurero(docRef) {
     atributosConEquipo[stat] = (Number(atributosConEquipo[stat]) || 0) + delta;
   }
 
-  const datosEstadisticas = {
-    ...data.estadisticas,
-    atributos: atributosConEquipo,
-    rasgos: rasgosOrigen,
-    cicatrices: cicatricesOrigen
-  };
+const datosEstadisticas = {
+  ...data.estadisticas,
+  atributos: atributosConEquipo,
+  rasgos: rasgosOrigen,
+  cicatrices: cicatricesOrigen,
+  mochila: mochilaActual,
+  seguidores: seguidoresActuales
+};
 
   renderizarEstadisticasAcordeon(datosEstadisticas);
   renderizarRasgosYCicatrices(rasgosOrigen, cicatricesOrigen);
