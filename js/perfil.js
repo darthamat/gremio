@@ -17,6 +17,7 @@ import { renderizarEstadisticasAcordeon } from "./perfilEstadisticas.js";
 import { procesarRecompensaPorGeneros } from "./sistemaGamificacion.js";
 import { actualizarBarraNivelUI } from "./controlNivel.js";
 import { BANCO_SEGUIDORES } from "./objetosData.js";
+import { generarResumenEvolucion } from "./sintetizadorPerfil.js";
 
 // Módulos del Gremio
 import { inicializarBuscadorGremio, abrirBuscadorGremio } from "./buscadorGremio.js";
@@ -28,7 +29,7 @@ import { asegurarHiloTaberna } from "./taberna.js";
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-const DEFAULT_AVATAR_URL = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200";
+const DEFAULT_AVATAR_URL = "https://res.cloudinary.com/dwuokewzr/image/upload/f_auto/q_auto/copy_of_a599e021d2da1ca05dd6386f21028047_oar2gi.jpg";
 const DEFAULT_COVER_URL = "https://via.placeholder.com/150x220?text=Sin+Portada";
 
 let currentUserId = null;
@@ -94,10 +95,13 @@ async function cargarDatosAventurero(docRef) {
     document.getElementById("char-name").textContent = data.nombre || "Aventurero";
   }
 
-  const elPrestigio = document.getElementById("char-prestigio") || document.getElementById("contador-prestigio");
-  if (elPrestigio) {
-    elPrestigio.textContent = data.prestigio || 0;
-  }
+ const elPrestigio =
+  document.getElementById("char-prestige") ||
+  document.getElementById("char-prestigio") ||
+  document.getElementById("contador-prestigio");
+if (elPrestigio) {
+  elPrestigio.textContent = data.prestigio || 0;
+}
 
   actualizarBarraNivelUI(data.xp || 0);
 
@@ -129,15 +133,24 @@ async function cargarDatosAventurero(docRef) {
   const rasgosOrigen = data.estadisticas?.rasgos || data.rasgos || {};
   const cicatricesOrigen = data.estadisticas?.cicatrices || data.cicatrices || {};
 
+  
+
   renderizarEstadisticasAcordeon({
     ...data.estadisticas,
     rasgos: rasgosOrigen,
     cicatrices: cicatricesOrigen
   });
 
+const datosEstadisticas = {
+  ...data.estadisticas,
+  rasgos: rasgosOrigen,
+  cicatrices: cicatricesOrigen
+};
+
   renderizarRasgosYCicatrices(rasgosOrigen, cicatricesOrigen);
   renderizarMisiones(misionesLocales);
   renderizarMochilaYSeguidores(data);
+  renderizarCronicaAventurero(datosEstadisticas);
 }
 
 // Inicialización del DOM y los modales del Gremio
@@ -816,5 +829,29 @@ function renderizarMochilaYSeguidores(dataAventurero) {
         })
         .join("");
     }
+  }
+}
+
+function renderizarCronicaAventurero(estadisticas = {}) {
+  const contenedor = document.getElementById("cronica-aventurero");
+  if (!contenedor) return;
+
+  try {
+    const { tituloArquetipo, resumenTextual } = generarResumenEvolucion(estadisticas);
+    contenedor.innerHTML = `
+      <div style="background: rgba(34, 24, 18, 0.88); border: 1px solid #b7791f; border-left: 4px solid #f6e05e; border-radius: 6px; padding: 14px 16px; margin-bottom: 16px;">
+        <small style="display: block; text-transform: uppercase; letter-spacing: 0.06em; color: #d69e2e; font-size: 0.72rem; margin-bottom: 4px;">
+          ✨ Crónica del Aventurero
+        </small>
+        <h3 style="margin: 0 0 8px 0; font-family: 'Cinzel', serif; color: #f6e05e; font-size: 1.1rem;">
+          ${tituloArquetipo}
+        </h3>
+        <p style="margin: 0; color: #edf2f7; font-size: 0.92rem; line-height: 1.5;">
+          ${resumenTextual}
+        </p>
+      </div>
+    `;
+  } catch (err) {
+    console.warn("Aviso al generar la crónica del aventurero:", err);
   }
 }
