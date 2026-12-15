@@ -27,7 +27,11 @@ import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
 import { calcularEstadoAventurero } from "./sistemaEstados.js";
-import { renderizarMercado } from "./mercadoUI.js";
+
+
+import {
+  comprobarBienvenidaTemporada,
+  } from "./temporadas.js";
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -369,6 +373,16 @@ async function cargarDatosAventurero(docRef) {
   renderizarMisiones(misionesLocales);
   renderizarMochilaYSeguidores(data);
   renderizarCronicaAventurero(datosEstadisticas);
+
+  if (currentUserId) {
+    const estadoTemporada = await comprobarBienvenidaTemporada(db, currentUserId, data);
+    const badgeEpisodio = document.getElementById("badge-episodio-actual");
+    if (badgeEpisodio && estadoTemporada) {
+      badgeEpisodio.textContent = `📺 ${estadoTemporada.nombreTemporada} · Ep. ${estadoTemporada.episodioNumero}: ${estadoTemporada.tituloEpisodio}`;
+    }
+  }
+
+
 }
 
 function renderizarCronicaAventurero(estadisticas = {}) {

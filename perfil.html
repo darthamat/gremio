@@ -44,6 +44,9 @@
                 <div class="header-info">
                     <h1 id="char-name">Cargando aventurero...</h1>
                     <span class="char-class" id="char-class">Iniciado</span>
+                   <span id="badge-episodio-actual" class="badge-gremio" style="display: inline-block; padding: 4px 10px; border-radius: 6px; background: rgba(139, 90, 43, 0.25); border: 1px solid #d4af37; font-size: 0.85rem;">
+  📺 Temporada 1 · Ep. 1: Cargando...
+</span>
                 </div>
 
                 <div class="meta-stats-grid">
@@ -157,9 +160,35 @@
 
 
 
+
     </main>
 
     </div>
+
+
+        <!-- MODAL: BIENVENIDA A LA TEMPORADA -->
+<div id="modal-bienvenida-temporada" class="modal-overlay oculto" role="dialog" aria-modal="true" aria-labelledby="bienvenida-titulo-temporada">
+  <div class="modal-mision-content" style="background: #fdf6e3; color: #3b2219; border: 4px solid #8b5a2b; border-radius: 8px; padding: 24px; max-width: 520px; width: 92%; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);">
+    <p id="bienvenida-subtitulo-ciclo" style="margin: 0 0 6px 0; font-size: 0.85rem; font-weight: bold; color: #8b5a2b; text-transform: uppercase; letter-spacing: 0.06em;">
+      Estreno en el Gremio
+    </p>
+    <h2 id="bienvenida-titulo-temporada" style="margin: 0 0 12px 0; font-size: 1.45rem; color: #2a150c; border-bottom: 1px dashed #b58d51; padding-bottom: 8px;">
+      Temporada 1
+    </h2>
+    <p id="bienvenida-episodio-actual" style="margin: 0 0 12px 0; font-weight: bold; color: #5a3a1a; font-size: 0.95rem;">
+      Episodio actual: Cargando capítulo...
+    </p>
+    <p id="bienvenida-introduccion" style="margin: 0 0 20px 0; font-size: 0.92rem; line-height: 1.55; color: #3b2219;">
+      Bienvenido al gremio. Cada mes marca un nuevo episodio de la temporada actual con su lectura y reto correspondiente.
+    </p>
+    <button type="button" id="btn-aceptar-bienvenida-temporada" class="btn-accion-tablon" style="background: #2e7d32; border-color: #ffd700; color: #fff; padding: 10px 16px; width: 100%; font-weight: bold; cursor: pointer; border-radius: 4px;">
+      ⚔️ Entrar al Gremio
+    </button>
+  </div>
+</div>
+
+
+
     <!-- Conexión de Scripts modulados -->
     <script type="module" src="js/perfil.js"></script>
     <script type="module" src="js/sintetizadorPerfil.js"></script>
