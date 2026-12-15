@@ -36,14 +36,17 @@
 
   <script type="module" src="js/auth-guard.js"></script>
   <script type="module">
-    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-    import { db } from "./js/firebase-config.js";
+   import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { doc, getDoc, getFirestore } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { app } from "./js/firebase-config.js";
     import { COLECCION_PERFILES } from "./js/mercadoService.js";
     import { renderizarMercado } from "./js/mercadoUI.js";
 
     const contenedor = document.getElementById("mercadoContenedor");
-    const auth = getAuth();
+    
+
+    const auth = getAuth(app);
+    const db = getFirestore(app);
 
     async function cargarDatosUsuario(user) {
       if (!user) {
