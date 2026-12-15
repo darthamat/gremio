@@ -3,13 +3,11 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import {
   getFirestore,
   collection,
-  addDoc,
   getDocs,
   doc,
   getDoc,
   updateDoc,
-  arrayUnion,
-  serverTimestamp
+  arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 
@@ -48,7 +46,6 @@ onAuthStateChanged(auth, async (user) => {
     userData = {};
   }
 
-  inicializarModalCreacion();
   await cargarTablonMisiones();
 });
 
@@ -205,64 +202,5 @@ async function unirseAMisionPortal(misionId) {
   } catch (error) {
     console.error("Error al unirse a la misión:", error);
     alert("❌ No se pudo firmar el contrato.");
-  }
-}
-
-function inicializarModalCreacion() {
-  const modal = document.getElementById("modal-buscador-mision");
-  const btnAbrir = document.getElementById("btn-abrir-buscador-mision");
-  const btnCerrar = document.getElementById("btn-cerrar-modal-mision");
-  const form = document.getElementById("form-crear-portal");
-
-  if (btnAbrir && modal && !btnAbrir.dataset.modalBound) {
-    btnAbrir.dataset.modalBound = "true";
-    btnAbrir.addEventListener("click", () => modal.classList.remove("oculto"));
-  }
-
-  if (btnCerrar && modal && !btnCerrar.dataset.modalBound) {
-    btnCerrar.dataset.modalBound = "true";
-    btnCerrar.addEventListener("click", () => modal.classList.add("oculto"));
-  }
-
-  if (form && !form.dataset.submitBound) {
-    form.dataset.submitBound = "true";
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const titulo = document.getElementById("mision-titulo")?.value.trim() || "";
-      const autor = document.getElementById("mision-autor")?.value.trim() || "Desconocido";
-      const paginas = Number(document.getElementById("mision-paginas")?.value) || 100;
-      const portadaUrl = document.getElementById("mision-portada-url")?.value.trim() || "";
-      const proclama = document.getElementById("mision-proclama")?.value.trim() || "";
-
-      if (!titulo) return;
-
-      const nombreCreador = userData?.nombre || "Aventurero del Cónclave";
-
-      try {
-        await addDoc(collection(db, "misionesSecundarias"), {
-          titulo,
-          libro: titulo,
-          autor,
-          paginas,
-          portadaUrl,
-          proclama,
-          mensajeProponente: proclama || `¡Aventureros! Os convoco a explorar el reino de ${titulo}.`,
-          creadorId: currentUserId,
-          creadorNombre: nombreCreador,
-          activa: true,
-          usuariosAceptaron: [currentUserId],
-          usuariosCompletaron: [],
-          fechaCreacion: serverTimestamp()
-        });
-
-        alert("📜 ¡Nuevo contrato clavado en el tablón con éxito!");
-        modal.classList.add("oculto");
-        form.reset();
-        await cargarTablonMisiones();
-      } catch (err) {
-        console.error("Error al crear contrato:", err);
-        alert("❌ No se pudo clavar el contrato en el roble.");
-      }
-    });
   }
 }

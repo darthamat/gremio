@@ -150,7 +150,7 @@
     <div class="tablon-container">
         <div class="nav-superior">
             <a href="gremio.html" class="btn-ciclo">🏰 Volver al Gremio</a>
-            <button id="btn-abrir-buscador-mision" class="btn-ciclo" style="background: #2e7d32; border-color: #ffd700;">✨ Abrir Nuevo Contrato</button>
+            <a href="crearMisionSecundaria.html" class="btn-ciclo" style="background: #2e7d32; border-color: #ffd700;">✨ Abrir Nuevo Contrato</a>
         </div>
 
         <div class="tablon-header">
@@ -166,43 +166,6 @@
         <!-- Contenedor de Pergaminos -->
         <div id="tablon-misiones-lista" class="pergamino-grid">
             <p style="text-align: center; font-style: italic; width: 100%;">Examinando los contratos del tablón...</p>
-        </div>
-    </div>
-
-    <!-- MODAL: ABRIR NUEVO CONTRATO (Sincronizado con estilos de perfil.css) -->
-    <div id="modal-buscador-mision" class="modal-overlay oculto">
-        <div class="modal-mision-content">
-            <button id="btn-cerrar-modal-mision">&times;</button>
-            <h2>Abrir Contrato en el Tablón</h2>
-            
-            <!-- BUSCADOR GOOGLE BOOKS -->
-            <div style="margin-bottom: 15px; position: relative;">
-                <label style="font-weight:bold; display:block; margin-bottom:5px;">🔍 Buscar en Google Books:</label>
-                <div style="display: flex; gap: 8px;">
-                    <input type="text" id="input-buscar-libro" placeholder="Escribe título o autor...">
-                    <button type="button" id="btn-ejecutar-busqueda" style="margin-top:0; width:auto;">Buscar</button>
-                </div>
-                <div id="resultados-busqueda-libros"></div>
-            </div>
-
-            <form id="form-crear-portal">
-                <label style="font-weight:bold; display:block; margin-bottom:3px;">Título del Libro:</label>
-                <input type="text" id="mision-titulo" required>
-                
-                <label style="font-weight:bold; display:block; margin-bottom:3px;">Autor:</label>
-                <input type="text" id="mision-autor" required>
-                
-                <label style="font-weight:bold; display:block; margin-bottom:3px;">Páginas:</label>
-                <input type="number" id="mision-paginas" required>
-                
-                <label style="font-weight:bold; display:block; margin-bottom:3px;">URL de Portada:</label>
-                <input type="url" id="mision-portada-url">
-
-                <label style="font-weight:bold; display:block; margin-bottom:3px;">Proclama o Descripción:</label>
-                <textarea id="mision-proclama" rows="2"></textarea>
-
-                <button type="submit" class="btn-accion" style="background:#2e7d32; border-color:#ffd700; width:100%; margin-top:10px;">Clavar Contrato en el Tablón</button>
-            </form>
         </div>
     </div>
 
