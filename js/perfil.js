@@ -386,6 +386,14 @@ async function cargarDatosAventurero(docRef) {
 }
 
 function renderizarCronicaAventurero(estadisticas = {}) {
+
+const { tituloArquetipo, resumenTextual } = generarResumenEvolucion(estadisticas);
+
+const elClase = document.getElementById("char-class");
+if (elClase && tituloArquetipo && tituloArquetipo !== "Neófito de las Letras") {
+  elClase.textContent = tituloArquetipo;
+}
+
   const contenedor = document.getElementById("cronica-aventurero");
   if (!contenedor) return;
 

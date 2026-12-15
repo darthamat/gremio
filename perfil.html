@@ -1,191 +1,211 @@
-
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ficha de Aventurero - El Gremio</title>
     <link rel="stylesheet" href="css/variables.css">
     <link rel="stylesheet" href="css/perfil.css">
-     
-  <link rel="stylesheet" href="css/gremio.css">
+
+    <link rel="stylesheet" href="css/gremio.css">
     <link rel="stylesheet" href="css/acordeon-estadisticas.css">
-     <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=MedievalSharp&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=MedievalSharp&display=swap"
+        rel="stylesheet">
 </head>
+
 <body class="dashboard-body">
 
     <div class="dashboard-container">
 
-    <header class="top-nav-bar">
-        <a href="gremio.html" class="nav-btn btn-gremio">
-            <span>🏰 Volver al Gremio</span>
-        </a>
-        <button id="btn-logout" class="nav-btn btn-logout">
-            <span>🚪 Cerrar Sesión</span>
-        </button>
-    </header>
-
-    <main class="character-sheet-container">
-        <header class="sheet-header">
-            <h2>Ficha del Aventurero Lector</h2>
+        <header class="top-nav-bar">
+            <a href="gremio.html" class="nav-btn btn-gremio">
+                <span>🏰 Volver al Gremio</span>
+            </a>
+            <button id="btn-logout" class="nav-btn btn-logout">
+                <span>🚪 Cerrar Sesión</span>
+            </button>
         </header>
 
-        <!-- SECCIÓN SUPERIOR -->
-        <section class="profile-top-section">
-            <div class="avatar-card" id="avatar-container">
-                <div class="avatar-frame">
-                   <img id="char-avatar" class="avatar-img" src="https://res.cloudinary.com/dwuokewzr/image/upload/f_auto/q_auto/copy_of_a599e021d2da1ca05dd6386f21028047_oar2gi.jpg" alt="Avatar del Aventurero" onerror="this.onerror=null;this.src='https://res.cloudinary.com/dwuokewzr/image/upload/f_auto/q_auto/copy_of_a599e021d2da1ca05dd6386f21028047_oar2gi.jpg';">
-                </div>
-                <button id="btn-cambiar-avatar" class="btn-avatar" type="button">✨ Cambiar foto</button>
-                <input type="file" id="input-avatar-file" accept="image/*" class="hidden-input" style="display: none;">
-            </div>
+        <main class="character-sheet-container">
+            <header class="sheet-header">
+                <h2>Ficha del Aventurero Lector</h2>
+            </header>
 
-            <div class="character-info-panel">
-                <div class="header-info">
-                    <h1 id="char-name">Cargando aventurero...</h1>
-                    <span class="char-class" id="char-class">Iniciado</span>
-                   <span id="badge-episodio-actual" class="badge-gremio" style="display: inline-block; padding: 4px 10px; border-radius: 6px; background: rgba(139, 90, 43, 0.25); border: 1px solid #d4af37; font-size: 0.85rem;">
-  📺 Temporada 1 · Ep. 1: Cargando...
-</span>
-                </div>
-
-                <div class="meta-stats-grid">
-                    <div class="stat-badge">
-                        <span class="stat-label">Nivel</span>
-                        <strong id="char-level">1</strong>
+            <!-- SECCIÓN SUPERIOR -->
+            <section class="profile-top-section">
+                <div class="avatar-card" id="avatar-container">
+                    <div class="avatar-frame">
+                        <img id="char-avatar" class="avatar-img"
+                            src="https://res.cloudinary.com/dwuokewzr/image/upload/f_auto/q_auto/copy_of_a599e021d2da1ca05dd6386f21028047_oar2gi.jpg"
+                            alt="Avatar del Aventurero"
+                            onerror="this.onerror=null;this.src='https://res.cloudinary.com/dwuokewzr/image/upload/f_auto/q_auto/copy_of_a599e021d2da1ca05dd6386f21028047_oar2gi.jpg';">
                     </div>
-                    <div class="stat-badge">
-                        <span class="stat-label">Experiencia</span>
-                        <strong id="char-xp">0 XP</strong>
-                    </div>
-                    <div class="stat-badge">
-                        <span class="stat-label">Prestigio</span>
-                        <strong id="char-prestige">0</strong>
-                    </div>
-                    <div class="stat-badge currency-badge">
-                        <span class="stat-label">🔖 Marcapáginas</span>
-                        <strong id="char-marcapaginas">0</strong>
-                    </div>
+                    <button id="btn-cambiar-avatar" class="btn-avatar" type="button">✨ Cambiar foto</button>
+                    <input type="file" id="input-avatar-file" accept="image/*" class="hidden-input"
+                        style="display: none;">
                 </div>
 
-                <div class="xp-bar-container">
-                    <div class="xp-bar-header">
-                        <span class="xp-title">Progreso de Nivel</span>
-                        <span id="char-xp-next" class="xp-text">14 / 327 XP</span>
+                <div class="character-info-panel">
+                    <div class="header-info">
+                        <span id="badge-episodio-actual" class="badge-gremio"
+                            style="display: inline-block; padding: 4px 10px; border-radius: 6px; background: rgba(139, 90, 43, 0.25); border: 1px solid #d4af37; font-size: 0.85rem;">
+                            📺 Temporada 1 · Ep. 1: Cargando...
+                        </span>
+                        <h1 id="char-name">Cargando aventurero...</h1>
+                        <span class="char-class" id="char-class">Iniciado</span>
+
                     </div>
-                    <div class="xp-bar-track">
-                        <div id="char-xp-bar" class="xp-bar-fill" style="width: 4%;"></div>
+
+                    <div class="meta-stats-grid">
+                        <div class="stat-badge">
+                            <span class="stat-label">Nivel</span>
+                            <strong id="char-level">1</strong>
+                        </div>
+                        <div class="stat-badge">
+                            <span class="stat-label">Experiencia</span>
+                            <strong id="char-xp">0 XP</strong>
+                        </div>
+                        <div class="stat-badge">
+                            <span class="stat-label">Prestigio</span>
+                            <strong id="char-prestige">0</strong>
+                        </div>
+                        <div class="stat-badge currency-badge">
+                            <span class="stat-label">🔖 Marcapáginas</span>
+                            <strong id="char-marcapaginas">0</strong>
+                        </div>
                     </div>
-                </div>
 
-                <div class="reading-stats-row">
-                    <div class="reading-stat">
-                        <span>📖 Páginas Leídas:</span>
-                        <strong id="char-paginas">0</strong>
+                    <div class="xp-bar-container">
+                        <div class="xp-bar-header">
+                            <span class="xp-title">Progreso de Nivel</span>
+                            <span id="char-xp-next" class="xp-text">14 / 327 XP</span>
+                        </div>
+                        <div class="xp-bar-track">
+                            <div id="char-xp-bar" class="xp-bar-fill" style="width: 4%;"></div>
+                        </div>
                     </div>
-                    <div class="reading-stat">
-                        <span>📚 Libros Completados:</span>
-                        <strong id="char-libros">0</strong>
-                    </div>
-                </div>
-            </div>
-        </section>
 
-        <!-- SECCIÓN DE PESTAÑAS (ACORDEÓN) -->
-        <section class="acordeon-seccion">
-            <div class="acordeon-botones">
-                <button class="btn-tab" data-tab="estadisticas">
-                    <span>Estadísticas</span>
-                    <i class="flecha">▼</i>
-                </button>
-                <button class="btn-tab" data-tab="mochila">
-                    <span>Mochila</span>
-                    <i class="flecha">▼</i>
-                </button>
-                <button class="btn-tab" data-tab="misiones">
-                    <span>Misiones</span>
-                    <i class="flecha">▼</i>
-                </button>
-                <a href="biblioteca.html" target="_blank" class="btn-tab btn-enlace">
-                    <span>Biblioteca</span>
-                    <i class="flecha-enlace">↗</i>
-                </a>
-            </div>
-
-            <div id="panel-contenido" class="panel-desplegable oculto">
-                
-                <!-- TAB ESTADÍSTICAS -->
-                <div id="tab-estadisticas" class="tab-contenido oculto">
-                    <div id="cronica-aventurero" class="cronica-aventurero-box"></div>
-                    <div id="acordeon-estadisticas"></div>
-                </div>
-
-                <!-- TAB MOCHILA -->
-               
-
-                <div id="tab-mochila" class="tab-contenido oculto">
-    <h2>🎒 Mochila de Objetos y Tesoros</h2>
-    <div id="contenedor-objetos-mochila" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 20px;">
-        <!-- Se pintarán los objetos aquí mediante JS -->
-        <p style="font-style: italic; color: #718096;">Tu mochila está vacía de reliquias por ahora.</p>
-    </div>
-
-    <h2>👥 Compañeros y Seguidores en Ruta</h2>
-    <div id="contenedor-seguidores-perfil" style="display: flex; flex-direction: column; gap: 8px;">
-        <!-- Se pintarán los seguidores aquí mediante JS -->
-        <p style="font-style: italic; color: #718096;">Ningún seguidor ha jurado lealtad todavía.</p>
-    </div>
-</div>
-
-                <!-- TAB MISIONES (AQUÍ ESTABA EL ERROR DE UBICACIÓN) -->
-                <div id="tab-misiones" class="tab-contenido oculto">
-                    <div class="seccion-acordeon" id="seccion-misiones-secundarias">
-                        <h3>📜 Misiones Secundarias y Contratos</h3>
-                        <div class="contenido-acordeon">
-                            <!-- El botón redirige al creador de misiones libres -->
-                            <a href="crearMisionSecundaria.html" class="book-btn" style="text-decoration: none; padding: 10px 20px; display: inline-block; font-weight: bold; border-radius: 6px;">
-                                ➕ Registrar Lectura Libre / Misión secundaria
-                            </a>
-                            
-                            <!-- Contenedor donde se cargarán las misiones del usuario -->
-                            <div id="lista-misiones-usuario">
-                                <span style="font-style: italic;">Cargando tus encargos...</span>
-                            </div>
+                    <div class="reading-stats-row">
+                        <div class="reading-stat">
+                            <span>📖 Páginas Leídas:</span>
+                            <strong id="char-paginas">0</strong>
+                        </div>
+                        <div class="reading-stat">
+                            <span>📚 Libros Completados:</span>
+                            <strong id="char-libros">0</strong>
                         </div>
                     </div>
                 </div>
+            </section>
 
-            </div>
-        </section>
+            <!-- SECCIÓN DE PESTAÑAS (ACORDEÓN) -->
+            <section class="acordeon-seccion">
+                <div class="acordeon-botones">
+                    <button class="btn-tab" data-tab="estadisticas">
+                        <span>Estadísticas</span>
+                        <i class="flecha">▼</i>
+                    </button>
+                    <button class="btn-tab" data-tab="mochila">
+                        <span>Mochila</span>
+                        <i class="flecha">▼</i>
+                    </button>
+                    <button class="btn-tab" data-tab="misiones">
+                        <span>Misiones</span>
+                        <i class="flecha">▼</i>
+                    </button>
+                    <a href="biblioteca.html" target="_blank" class="btn-tab btn-enlace">
+                        <span>Biblioteca</span>
+                        <i class="flecha-enlace">↗</i>
+                    </a>
+                </div>
+
+                <div id="panel-contenido" class="panel-desplegable oculto">
+
+                    <!-- TAB ESTADÍSTICAS -->
+                    <div id="tab-estadisticas" class="tab-contenido oculto">
+                        <div id="cronica-aventurero" class="cronica-aventurero-box"></div>
+                        <div id="acordeon-estadisticas"></div>
+                    </div>
+
+                    <!-- TAB MOCHILA -->
+
+
+                    <div id="tab-mochila" class="tab-contenido oculto">
+                        <h2>🎒 Mochila de Objetos y Tesoros</h2>
+                        <div id="contenedor-objetos-mochila"
+                            style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 20px;">
+                            <!-- Se pintarán los objetos aquí mediante JS -->
+                            <p style="font-style: italic; color: #718096;">Tu mochila está vacía de reliquias por ahora.
+                            </p>
+                        </div>
+
+                        <h2>👥 Compañeros y Seguidores en Ruta</h2>
+                        <div id="contenedor-seguidores-perfil" style="display: flex; flex-direction: column; gap: 8px;">
+                            <!-- Se pintarán los seguidores aquí mediante JS -->
+                            <p style="font-style: italic; color: #718096;">Ningún seguidor ha jurado lealtad todavía.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- TAB MISIONES (AQUÍ ESTABA EL ERROR DE UBICACIÓN) -->
+                    <div id="tab-misiones" class="tab-contenido oculto">
+                        <div class="seccion-acordeon" id="seccion-misiones-secundarias">
+                            <h3>📜 Misiones Secundarias y Contratos</h3>
+                            <div class="contenido-acordeon">
+                                <!-- El botón redirige al creador de misiones libres -->
+                                <a href="crearMisionSecundaria.html" class="book-btn"
+                                    style="text-decoration: none; padding: 10px 20px; display: inline-block; font-weight: bold; border-radius: 6px;">
+                                    ➕ Registrar Lectura Libre / Misión secundaria
+                                </a>
+
+                                <!-- Contenedor donde se cargarán las misiones del usuario -->
+                                <div id="lista-misiones-usuario">
+                                    <span style="font-style: italic;">Cargando tus encargos...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
 
 
 
 
-    </main>
+        </main>
 
     </div>
 
 
-        <!-- MODAL: BIENVENIDA A LA TEMPORADA -->
-<div id="modal-bienvenida-temporada" class="modal-overlay oculto" role="dialog" aria-modal="true" aria-labelledby="bienvenida-titulo-temporada">
-  <div class="modal-mision-content" style="background: #fdf6e3; color: #3b2219; border: 4px solid #8b5a2b; border-radius: 8px; padding: 24px; max-width: 520px; width: 92%; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);">
-    <p id="bienvenida-subtitulo-ciclo" style="margin: 0 0 6px 0; font-size: 0.85rem; font-weight: bold; color: #8b5a2b; text-transform: uppercase; letter-spacing: 0.06em;">
-      Estreno en el Gremio
-    </p>
-    <h2 id="bienvenida-titulo-temporada" style="margin: 0 0 12px 0; font-size: 1.45rem; color: #2a150c; border-bottom: 1px dashed #b58d51; padding-bottom: 8px;">
-      Temporada 1
-    </h2>
-    <p id="bienvenida-episodio-actual" style="margin: 0 0 12px 0; font-weight: bold; color: #5a3a1a; font-size: 0.95rem;">
-      Episodio actual: Cargando capítulo...
-    </p>
-    <p id="bienvenida-introduccion" style="margin: 0 0 20px 0; font-size: 0.92rem; line-height: 1.55; color: #3b2219;">
-      Bienvenido al gremio. Cada mes marca un nuevo episodio de la temporada actual con su lectura y reto correspondiente.
-    </p>
-    <button type="button" id="btn-aceptar-bienvenida-temporada" class="btn-accion-tablon" style="background: #2e7d32; border-color: #ffd700; color: #fff; padding: 10px 16px; width: 100%; font-weight: bold; cursor: pointer; border-radius: 4px;">
-      ⚔️ Entrar al Gremio
-    </button>
-  </div>
-</div>
+    <!-- MODAL: BIENVENIDA A LA TEMPORADA -->
+    <div id="modal-bienvenida-temporada" class="modal-overlay oculto" role="dialog" aria-modal="true"
+        aria-labelledby="bienvenida-titulo-temporada">
+        <div class="modal-mision-content"
+            style="background: #fdf6e3; color: #3b2219; border: 4px solid #8b5a2b; border-radius: 8px; padding: 24px; max-width: 520px; width: 92%; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.85);">
+            <p id="bienvenida-subtitulo-ciclo"
+                style="margin: 0 0 6px 0; font-size: 0.85rem; font-weight: bold; color: #8b5a2b; text-transform: uppercase; letter-spacing: 0.06em;">
+                Estreno en el Gremio
+            </p>
+            <h2 id="bienvenida-titulo-temporada"
+                style="margin: 0 0 12px 0; font-size: 1.45rem; color: #2a150c; border-bottom: 1px dashed #b58d51; padding-bottom: 8px;">
+                Temporada 1
+            </h2>
+            <p id="bienvenida-episodio-actual"
+                style="margin: 0 0 12px 0; font-weight: bold; color: #5a3a1a; font-size: 0.95rem;">
+                Episodio actual: Cargando capítulo...
+            </p>
+            <p id="bienvenida-introduccion"
+                style="margin: 0 0 20px 0; font-size: 0.92rem; line-height: 1.55; color: #3b2219;">
+                Bienvenido al gremio. Cada mes marca un nuevo episodio de la temporada actual con su lectura y reto
+                correspondiente.
+            </p>
+            <button type="button" id="btn-aceptar-bienvenida-temporada" class="btn-accion-tablon"
+                style="background: #2e7d32; border-color: #ffd700; color: #fff; padding: 10px 16px; width: 100%; font-weight: bold; cursor: pointer; border-radius: 4px;">
+                ⚔️ Entrar al Gremio
+            </button>
+        </div>
+    </div>
 
 
 
@@ -193,4 +213,5 @@
     <script type="module" src="js/perfil.js"></script>
     <script type="module" src="js/sintetizadorPerfil.js"></script>
 </body>
+
 </html>

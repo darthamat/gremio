@@ -83,6 +83,7 @@ function construirCatalogoEstados(ctx) {
 
   const maxPositivo = Math.max(fue, des, con, int, sab, car);
   const minNegativo = Math.min(fue, des, con, int, sab, car);
+  const totalHuellas = totalRasgos + totalCicatrices;
 
   return [
     // =========================================================================
@@ -98,11 +99,11 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (sumaAtributos <= 4 && totalRasgos === 0 && totalCicatrices === 0) {
+        if (sumaAtributos <= 6 && totalHuellas === 0) {
           pts += 12;
           motivos.push("Primeros pasos en el Gremio");
-        } else if (sumaAtributos <= 10 && totalRasgos + totalCicatrices <= 2) {
-          pts += 5;
+        } else if (sumaAtributos <= 14 && totalHuellas <= 3) {
+          pts += 6;
           motivos.push("Experiencia incipiente");
         }
         return { pts, motivos };
@@ -116,15 +117,16 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Tus atributos mantienen una armonía serena: respondes con temple tanto a la acción como a la reflexión.",
       claseCSS: "estado-equilibrado",
       scoreFn: () => {
-        let pts = 3; // base moderada para que aparezca cuando no hay extremos marcados
+        let pts = totalHuellas === 0 ? 2 : 0;
         const motivos = [];
         const dispersion = maxPositivo - minNegativo;
-        if (dispersion <= 6 && sumaAtributos >= 4) {
-          pts += 8;
-          motivos.push("Atributos en armonía");
-        }
-        if (maxPositivo < 8 && minNegativo > -6) {
+
+        if (dispersion <= 5 && sumaAtributos >= 6 && totalHuellas <= 2) {
           pts += 4;
+          motivos.push("Atributos en armonía sin huellas dominantes");
+        }
+        if (maxPositivo < 9 && minNegativo > -6 && totalHuellas <= 1) {
+          pts += 2;
           motivos.push("Sin extremos dominantes");
         }
         return { pts, motivos };
@@ -140,11 +142,11 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (sumaAtributos >= 18 && sumaAtributos < 45) {
+        if (sumaAtributos >= 24 && sumaAtributos < 55) {
           pts += 7;
           motivos.push("Bagaje consolidado");
         }
-        if (totalRasgos >= 3) {
+        if (totalRasgos >= 4) {
           pts += 4;
           motivos.push("Varios rasgos acumulados");
         }
@@ -161,11 +163,11 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (sumaAtributos >= 45 || maxPositivo >= 16) {
+        if (sumaAtributos >= 55 || maxPositivo >= 18) {
           pts += 12;
           motivos.push("Dominio avanzado de atributos");
         }
-        if (totalRasgos >= 6) {
+        if (totalRasgos >= 8) {
           pts += 5;
           motivos.push("Amplio repertorio de rasgos");
         }
@@ -186,20 +188,21 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (int >= 6 && sab >= 6) {
+        if (int >= 8 && sab >= 8) {
           pts += 7;
           motivos.push("Perspicacia e intelecto agudos");
         }
         if (
-          tieneRasgoKw("misterio") ||
-          tieneRasgoKw("detective") ||
-          tieneRasgoKw("noir") ||
-          tieneRasgoKw("terror") ||
-          tieneCicatrizId("hipervigilancia") ||
-          tieneCicatrizId("mirada_suspicaz")
+          totalRasgos >= 2 &&
+          (tieneRasgoKw("misterio") ||
+            tieneRasgoKw("detective") ||
+            tieneRasgoKw("noir") ||
+            tieneRasgoKw("terror") ||
+            tieneCicatrizId("hipervigilancia") ||
+            tieneCicatrizId("mirada_suspicaz"))
         ) {
-          pts += 8;
-          motivos.push("Huellas de misterio/thriller");
+          pts += 7;
+          motivos.push("Huellas de misterio/thriller acumuladas");
         }
         return { pts, motivos };
       }
@@ -214,18 +217,19 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (int >= 7 && (des >= 5 || sab >= 5)) {
+        if (int >= 9 && (des >= 6 || sab >= 6)) {
           pts += 7;
           motivos.push("Curiosidad analítica y exploradora");
         }
         if (
-          tieneRasgoKw("ciencia") ||
-          tieneRasgoKw("futur") ||
-          tieneRasgoKw("prospectiv") ||
-          tieneRasgoKw("cosmos")
+          totalRasgos >= 2 &&
+          (tieneRasgoKw("ciencia") ||
+            tieneRasgoKw("futur") ||
+            tieneRasgoKw("prospectiv") ||
+            tieneRasgoKw("cosmos"))
         ) {
-          pts += 9;
-          motivos.push("Afinidad con ciencia ficción");
+          pts += 8;
+          motivos.push("Afinidad con ciencia ficción consolidada");
         }
         return { pts, motivos };
       }
@@ -240,19 +244,20 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (fue >= 6 && sab >= 5) {
+        if (fue >= 8 && sab >= 7) {
           pts += 6;
           motivos.push("Fuerza y espíritu de gesta");
         }
         if (
-          tieneRasgoKw("fantas") ||
-          tieneRasgoKw("épica") ||
-          tieneRasgoKw("epica") ||
-          tieneRasgoKw("arcano") ||
-          tieneRasgoKw("magia")
+          totalRasgos >= 2 &&
+          (tieneRasgoKw("fantas") ||
+            tieneRasgoKw("épica") ||
+            tieneRasgoKw("epica") ||
+            tieneRasgoKw("arcano") ||
+            tieneRasgoKw("magia"))
         ) {
-          pts += 9;
-          motivos.push("Afinidad con fantasía/épica");
+          pts += 8;
+          motivos.push("Afinidad con fantasía/épica consolidada");
         }
         return { pts, motivos };
       }
@@ -267,19 +272,20 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (sab >= 7 && int >= 6) {
+        if (sab >= 8 && int >= 7) {
           pts += 7;
           motivos.push("Memoria histórica y criterio");
         }
         if (
-          tieneRasgoKw("histori") ||
-          tieneRasgoKw("crónic") ||
-          tieneRasgoKw("cronic") ||
-          tieneRasgoKw("erudit") ||
-          tieneRasgoKw("ensayo")
+          totalRasgos >= 2 &&
+          (tieneRasgoKw("histori") ||
+            tieneRasgoKw("crónic") ||
+            tieneRasgoKw("cronic") ||
+            tieneRasgoKw("erudit") ||
+            tieneRasgoKw("ensayo"))
         ) {
-          pts += 9;
-          motivos.push("Huellas históricas o de ensayo");
+          pts += 8;
+          motivos.push("Huellas históricas o de ensayo acumuladas");
         }
         return { pts, motivos };
       }
@@ -294,19 +300,20 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (car >= 7 && sab >= 4) {
+        if (car >= 8 && sab >= 6) {
           pts += 7;
           motivos.push("Elocuencia y tacto social");
         }
         if (
-          tieneRasgoKw("romance") ||
-          tieneRasgoKw("drama") ||
-          tieneRasgoKw("poét") ||
-          tieneRasgoKw("poet") ||
-          tieneRasgoKw("sensibilidad")
+          totalRasgos >= 2 &&
+          (tieneRasgoKw("romance") ||
+            tieneRasgoKw("drama") ||
+            tieneRasgoKw("poét") ||
+            tieneRasgoKw("poet") ||
+            tieneRasgoKw("sensibilidad"))
         ) {
-          pts += 8;
-          motivos.push("Rasgos líricos o dramáticos");
+          pts += 7;
+          motivos.push("Rasgos líricos o dramáticos acumulados");
         }
         return { pts, motivos };
       }
@@ -325,11 +332,14 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (tieneCicatrizId("espera_de_destino") || tieneCicatrizId("paralisis_decision")) {
-          pts += 13;
-          motivos.push("Cicatriz de duda o espera");
+        if (
+          (tieneCicatrizId("espera_de_destino") || tieneCicatrizId("paralisis_decision")) &&
+          totalCicatrices >= 2
+        ) {
+          pts += 12;
+          motivos.push("Cicatriz de duda o espera arraigada");
         }
-        if (sab >= 8 && fue <= 2) {
+        if (sab >= 10 && fue <= 1) {
           pts += 4;
           motivos.push("Mucha contemplación frente a poca acción");
         }
@@ -346,11 +356,14 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (tieneCicatrizId("hipervigilancia") || tieneCicatrizId("mirada_suspicaz")) {
-          pts += 12;
-          motivos.push("Cicatriz de alerta constante");
+        if (
+          (tieneCicatrizId("hipervigilancia") || tieneCicatrizId("mirada_suspicaz")) &&
+          totalCicatrices >= 2
+        ) {
+          pts += 11;
+          motivos.push("Cicatriz de alerta sostenida");
         }
-        if (des >= 7 && car <= -3) {
+        if (des >= 9 && car <= -4) {
           pts += 4;
           motivos.push("Reflejos afilados y recelo social");
         }
@@ -367,12 +380,12 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (fue >= 10 && (sab <= -4 || int <= -4)) {
+        if (fue >= 12 && (sab <= -5 || int <= -5)) {
           pts += 11;
-          motivos.push("Fuerza alta con contraste en INT/SAB");
-        } else if (fue >= 8 && int <= 0) {
+          motivos.push("Fuerza muy alta con fuerte contraste en INT/SAB");
+        } else if (fue >= 10 && int <= -2 && totalHuellas >= 3) {
           pts += 6;
-          motivos.push("Impulso físico por encima del análisis");
+          motivos.push("Impulso físico marcado por encima del análisis");
         }
         return { pts, motivos };
       }
@@ -387,10 +400,10 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (int >= 11 && car <= -4) {
+        if (int >= 12 && car <= -5) {
           pts += 11;
-          motivos.push("Alta inteligencia y bajo carisma");
-        } else if (int >= 8 && car <= 0) {
+          motivos.push("Alta inteligencia y marcado bajo carisma");
+        } else if (int >= 10 && car <= -2 && totalHuellas >= 3) {
           pts += 5;
           motivos.push("Lógica afilada y reserva social");
         }
@@ -407,13 +420,13 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (int >= 11 && (sab <= -5 || tieneCicatrizId("crisis_existencial"))) {
+        if (int >= 12 && (sab <= -6 || (tieneCicatrizId("crisis_existencial") && totalCicatrices >= 2))) {
           pts += 12;
           motivos.push("Abstracción intensa o crisis existencial");
         }
-        if (tieneCicatrizKw("existencial") || tieneCicatrizKw("niebla")) {
+        if ((tieneCicatrizKw("existencial") || tieneCicatrizKw("niebla")) && totalCicatrices >= 2) {
           pts += 6;
-          motivos.push("Cicatriz de desorientación");
+          motivos.push("Cicatriz de desorientación acumulada");
         }
         return { pts, motivos };
       }
@@ -428,13 +441,13 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (car >= 8 && sab >= 8) {
+        if (car >= 10 && sab >= 10) {
           pts += 9;
-          motivos.push("Alta sensibilidad y carisma");
+          motivos.push("Sensibilidad y carisma muy elevados");
         }
-        if (tieneRasgoKw("poét") || tieneRasgoKw("poet") || tieneRasgoKw("sensibilidad")) {
+        if (totalRasgos >= 3 && (tieneRasgoKw("poét") || tieneRasgoKw("poet") || tieneRasgoKw("sensibilidad"))) {
           pts += 6;
-          motivos.push("Rasgo lírico o sensible");
+          motivos.push("Rasgo lírico o sensible consolidado");
         }
         return { pts, motivos };
       }
@@ -449,10 +462,10 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (con >= 10 && (fue >= 8 || tieneRasgoId("resiliencia_leyenda"))) {
+        if (con >= 12 && (fue >= 10 || (tieneRasgoId("resiliencia_leyenda") && totalRasgos >= 3))) {
           pts += 11;
-          motivos.push("Alta constitución y resistencia");
-        } else if (con >= 8 && fue >= 6) {
+          motivos.push("Alta constitución y resistencia probada");
+        } else if (con >= 10 && fue >= 8 && totalHuellas >= 3) {
           pts += 6;
           motivos.push("Sólida resistencia física y anímica");
         }
@@ -469,9 +482,9 @@ function construirCatalogoEstados(ctx) {
       scoreFn: () => {
         let pts = 0;
         const motivos = [];
-        if (totalCicatrices >= 2 && (maxPositivo >= 8 || totalRasgos >= 3)) {
+        if (totalCicatrices >= 4 && (maxPositivo >= 11 || totalRasgos >= 6)) {
           pts += 10;
-          motivos.push("Cicatrices compensadas por logros y rasgos");
+          motivos.push("Cicatrices profundas compensadas por trayectoria");
         }
         return { pts, motivos };
       }
@@ -488,7 +501,7 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Tu empuje y determinación se hacen notar en cada desafío que decides encarar.",
       claseCSS: "estado-extremo-alto",
       scoreFn: () =>
-        fue === maxPositivo && fue >= 9
+        fue === maxPositivo && fue >= 11
           ? { pts: 8, motivos: ["Fuerza como atributo dominante"] }
           : { pts: 0, motivos: [] }
     },
@@ -500,7 +513,7 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Reaccionas con rapidez y soltura ante cambios bruscos o giros inesperados.",
       claseCSS: "estado-extremo-alto",
       scoreFn: () =>
-        des === maxPositivo && des >= 9
+        des === maxPositivo && des >= 11
           ? { pts: 8, motivos: ["Destreza como atributo dominante"] }
           : { pts: 0, motivos: [] }
     },
@@ -512,7 +525,7 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Aguantas el ritmo sostenido de largas lecturas y campañas sin perder el pulso.",
       claseCSS: "estado-extremo-alto",
       scoreFn: () =>
-        con === maxPositivo && con >= 9
+        con === maxPositivo && con >= 11
           ? { pts: 8, motivos: ["Constitución como atributo dominante"] }
           : { pts: 0, motivos: [] }
     },
@@ -524,7 +537,7 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Enlazas conceptos, tramas y detalles con notable agudeza intelectual.",
       claseCSS: "estado-extremo-alto",
       scoreFn: () =>
-        int === maxPositivo && int >= 9
+        int === maxPositivo && int >= 11
           ? { pts: 8, motivos: ["Inteligencia como atributo dominante"] }
           : { pts: 0, motivos: [] }
     },
@@ -536,7 +549,7 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Captas intuiciones, simbolismos y motivaciones ocultas con facilidad.",
       claseCSS: "estado-extremo-alto",
       scoreFn: () =>
-        sab === maxPositivo && sab >= 9
+        sab === maxPositivo && sab >= 11
           ? { pts: 8, motivos: ["Sabiduría como atributo dominante"] }
           : { pts: 0, motivos: [] }
     },
@@ -548,7 +561,7 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Tu presencia y tono despiertan interés, complicidad o debate allí donde participas.",
       claseCSS: "estado-extremo-alto",
       scoreFn: () =>
-        car === maxPositivo && car >= 9
+        car === maxPositivo && car >= 11
           ? { pts: 8, motivos: ["Carisma como atributo dominante"] }
           : { pts: 0, motivos: [] }
     },
@@ -560,8 +573,68 @@ function construirCatalogoEstados(ctx) {
       descripcion: "Prefieres observar desde la penumbra y medir tus palabras antes de intervenir.",
       claseCSS: "estado-extremo-bajo",
       scoreFn: () =>
-        car === minNegativo && car <= -6
+        car === minNegativo && car <= -7
           ? { pts: 7, motivos: ["Carisma muy bajo o retraído"] }
+          : { pts: 0, motivos: [] }
+    },
+    {
+      id: "pulso_agotado",
+      categoria: "atributo",
+      titulo: "Pulso Agotado",
+      icono: "🪫",
+      descripcion: "El peso de la travesía ha mermado tu empuje; hoy avanzas con cautela midiendo cada paso.",
+      claseCSS: "estado-extremo-bajo",
+      scoreFn: () =>
+        fue === minNegativo && fue <= -7
+          ? { pts: 7, motivos: ["Fuerza muy baja o agotada"] }
+          : { pts: 0, motivos: [] }
+    },
+    {
+      id: "paso_torpe",
+      categoria: "atributo",
+      titulo: "Paso Torpe",
+      icono: "🦶",
+      descripcion: "La mente va por delante del cuerpo y los reflejos responden a contratiempo.",
+      claseCSS: "estado-extremo-bajo",
+      scoreFn: () =>
+        des === minNegativo && des <= -7
+          ? { pts: 7, motivos: ["Destreza muy baja o desajustada"] }
+          : { pts: 0, motivos: [] }
+    },
+    {
+      id: "cuerpo_exhausto",
+      categoria: "atributo",
+      titulo: "Cuerpo Exhausto",
+      icono: "🥀",
+      descripcion: "La fatiga acumulada pasa factura y exige respiro antes de afrontar nuevas pruebas.",
+      claseCSS: "estado-extremo-bajo",
+      scoreFn: () =>
+        con === minNegativo && con <= -7
+          ? { pts: 7, motivos: ["Constitución muy baja o fatigada"] }
+          : { pts: 0, motivos: [] }
+    },
+    {
+      id: "bruma_mente",
+      categoria: "atributo",
+      titulo: "Bruma en la Mente",
+      icono: "🌫️",
+      descripcion: "Las ideas y los hilos argumentales cuesta atarlos; el ruido pesa más que la claridad.",
+      claseCSS: "estado-extremo-bajo",
+      scoreFn: () =>
+        int === minNegativo && int <= -7
+          ? { pts: 7, motivos: ["Inteligencia muy baja o saturada"] }
+          : { pts: 0, motivos: [] }
+    },
+    {
+      id: "juicio_cegado",
+      categoria: "atributo",
+      titulo: "Juicio Cegado",
+      icono: "🙈",
+      descripcion: "La intuición y el discernimiento se nublan, haciendo más fácil pasar por alto las señales.",
+      claseCSS: "estado-extremo-bajo",
+      scoreFn: () =>
+        sab === minNegativo && sab <= -7
+          ? { pts: 7, motivos: ["Sabiduría muy baja o nublada"] }
           : { pts: 0, motivos: [] }
     }
   ];
@@ -587,7 +660,6 @@ export function calcularEstadoAventurero(
   const candidatos = catalogo
     .map((estado) => {
       const { pts, motivos } = estado.scoreFn();
-      // Pequeña desambiguación determinista (0.00 a 0.49) para romper empates sin ser caótica
       const hash = Array.from(`${estado.id}:${semilla}`).reduce(
         (acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 50,
         0
