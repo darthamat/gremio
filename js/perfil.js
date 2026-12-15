@@ -36,23 +36,43 @@ let currentUserId = null;
 let currentUserDocRef = null;
 let misionesLocales = [];
 
+function obtenerNombreItem(item, fallback = "Elemento") {
+  if (!item) return fallback;
+  return String(item.nombre || item.titulo || item.name || item.title || fallback).trim();
+}
+
+function normalizarClave(texto) {
+  return String(texto || "").trim().toLowerCase();
+}
+
 function objetoYaExisteEnMochila(mochila, objeto) {
   if (!objeto) return true;
+  const claveNueva = normalizarClave(obtenerNombreItem(objeto, ""));
   return mochila.some(
     (item) =>
       (objeto.id && item.id && item.id === objeto.id) ||
-      (objeto.nombre && item.nombre && item.nombre.trim().toLowerCase() === objeto.nombre.trim().toLowerCase())
+      (claveNueva && normalizarClave(obtenerNombreItem(item, "")) === claveNueva)
+  );
+}
+
+function buscarFichaBancoSeguidor(seg) {
+  if (!Array.isArray(BANCO_SEGUIDORES) || !seg) return null;
+  const claveSeg = normalizarClave(obtenerNombreItem(seg, ""));
+  return (
+    BANCO_SEGUIDORES.find(
+      (b) =>
+        (seg.id && b.id && seg.id === b.id) ||
+        (claveSeg && normalizarClave(obtenerNombreItem(b, "")) === claveSeg)
+    ) || null
   );
 }
 
 function obtenerFraseAleatoriaSeguidor(seg) {
-  const fichaBanco = Array.isArray(BANCO_SEGUIDORES)
-    ? BANCO_SEGUIDORES.find(
-        (b) => b.nombre && seg?.nombre && b.nombre.trim().toLowerCase() === seg.nombre.trim().toLowerCase()
-      )
-    : null;
-
+  const fichaBanco = buscarFichaBancoSeguidor(seg);
   const poolFrases = [];
+
+  if (Array.isArray(seg?.frasesFinalLectura)) poolFrases.push(...seg.frasesFinalLectura);
+  if (Array.isArray(fichaBanco?.frasesFinalLectura)) poolFrases.push(...fichaBanco.frasesFinalLectura);
   if (Array.isArray(seg?.frases)) poolFrases.push(...seg.frases);
   if (Array.isArray(fichaBanco?.frases)) poolFrases.push(...fichaBanco.frases);
   if (seg?.frase) poolFrases.push(seg.frase);
@@ -66,6 +86,85 @@ function obtenerFraseAleatoriaSeguidor(seg) {
   return frasesLimpias[Math.floor(Math.random() * frasesLimpias.length)];
 }
 
+function calcularBonificadoresEquipo(
+  mochila = [],
+  seguidores = [],
+  prestigioBase = 0,
+  marcapaginasBase = 0,
+  seguidorRecienDesbloqueado = null
+) {
+  let multiplicadorPrestigio = 1;
+  let bonusPrestigioFijo = 0;
+  let bonusMarcapaginas = 0;
+  const bonosStats = {};
+  const notasActivas = [];
+
+  for (const obj of mochila) {
+    const clave = normalizarClave(`${obj?.id || ""} ${obtenerNombreItem(obj, "")}`);
+
+    if (clave.includes("pluma_fenix") || clave.includes("pluma de fénix") || clave.includes("pluma de fenix")) {
+      multiplicadorPrestigio *= 1.5;
+      notasActivas.push("Pluma de Fénix (x1.5 Prestigio)");
+    }
+
+    if (clave.includes("marca_dragon") || clave.includes("marcapáginas del dragón") || clave.includes("marcapaginas del dragon")) {
+      bonusMarcapaginas += 100;
+      notasActivas.push("Marcapáginas del Dragón (+100 Marcapáginas)");
+    }
+
+    if (clave.includes("pluma_cuervo") || clave.includes("pluma de cuervo")) {
+      bonusPrestigioFijo += 15;
+      notasActivas.push("Pluma de Cuervo de Tinta Eterna (+15 Prestigio)");
+    }
+
+    if (clave.includes("monoculo") || clave.includes("monóculo")) {
+      bonusPrestigioFijo += 25;
+      notasActivas.push("Monóculo de los Mundos Perdidos (+25 Prestigio)");
+    }
+
+    if (clave.includes("colgante") || clave.includes("lágrima de dragón") || clave.includes("lagrima de dragon")) {
+      bonusPrestigioFijo += 40;
+      notasActivas.push("Colgante de Lágrima de Dragón (+40 Prestigio)");
+    }
+
+    if (clave.includes("grimorio")) {
+      multiplicadorPrestigio *= 1.25;
+      notasActivas.push("Grimorio (x1.25 Prestigio)");
+    }
+  }
+
+  for (const seg of seguidores) {
+    const ficha = buscarFichaBancoSeguidor(seg) || seg;
+    const efectos = ficha?.efectos || {};
+    for (const [stat, valor] of Object.entries(efectos)) {
+      if (stat === "prestigio") continue;
+      if (typeof valor === "number") {
+        bonosStats[stat] = (bonosStats[stat] || 0) + valor;
+      }
+    }
+  }
+
+  if (seguidorRecienDesbloqueado) {
+    const fichaNueva = buscarFichaBancoSeguidor(seguidorRecienDesbloqueado) || seguidorRecienDesbloqueado;
+    const prestigioSeg = Number(fichaNueva?.efectos?.prestigio) || 0;
+    if (prestigioSeg !== 0) {
+      bonusPrestigioFijo += prestigioSeg;
+      const nombreSeg = obtenerNombreItem(fichaNueva, "Compañero");
+      notasActivas.push(`${nombreSeg} (${prestigioSeg > 0 ? `+${prestigioSeg}` : prestigioSeg} Prestigio)`);
+    }
+  }
+
+  const prestigioFinal = Math.max(0, Math.round(prestigioBase * multiplicadorPrestigio) + bonusPrestigioFijo);
+  const marcapaginasFinal = Math.max(1, marcapaginasBase + bonusMarcapaginas);
+
+  return {
+    prestigioFinal,
+    marcapaginasFinal,
+    bonosStats,
+    notasActivas
+  };
+}
+
 // Auth Listener principal
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
@@ -76,11 +175,16 @@ onAuthStateChanged(auth, async (user) => {
   currentUserId = user.uid;
   currentUserDocRef = doc(db, "aventureros", user.uid);
 
-  await cargarDatosAventurero(currentUserDocRef);
-  await cargarMisionesSecundariasPerfil(user.uid);
   inicializarAcordeon();
   inicializarCerrarSesion();
   inicializarAvatar();
+
+  try {
+    await cargarDatosAventurero(currentUserDocRef);
+    await cargarMisionesSecundariasPerfil(user.uid);
+  } catch (err) {
+    console.error("Error al cargar el perfil del aventurero:", err);
+  }
 });
 
 // Carga de datos del perfil general del aventurero
@@ -95,13 +199,13 @@ async function cargarDatosAventurero(docRef) {
     document.getElementById("char-name").textContent = data.nombre || "Aventurero";
   }
 
- const elPrestigio =
-  document.getElementById("char-prestige") ||
-  document.getElementById("char-prestigio") ||
-  document.getElementById("contador-prestigio");
-if (elPrestigio) {
-  elPrestigio.textContent = data.prestigio || 0;
-}
+  const elPrestigio =
+    document.getElementById("char-prestige") ||
+    document.getElementById("char-prestigio") ||
+    document.getElementById("contador-prestigio");
+  if (elPrestigio) {
+    elPrestigio.textContent = data.prestigio || 0;
+  }
 
   actualizarBarraNivelUI(data.xp || 0);
 
@@ -132,25 +236,51 @@ if (elPrestigio) {
 
   const rasgosOrigen = data.estadisticas?.rasgos || data.rasgos || {};
   const cicatricesOrigen = data.estadisticas?.cicatrices || data.cicatrices || {};
+  const mochilaActual = data.mochila || data.objetosMagicos || [];
+  const seguidoresActuales = data.seguidores || [];
 
-  
+  const { bonosStats } = calcularBonificadoresEquipo(mochilaActual, seguidoresActuales, 0, 0, null);
+  const atributosConEquipo = { ...(data.estadisticas?.atributos || {}) };
+  for (const [stat, delta] of Object.entries(bonosStats)) {
+    atributosConEquipo[stat] = (Number(atributosConEquipo[stat]) || 0) + delta;
+  }
 
-  renderizarEstadisticasAcordeon({
+  const datosEstadisticas = {
     ...data.estadisticas,
+    atributos: atributosConEquipo,
     rasgos: rasgosOrigen,
     cicatrices: cicatricesOrigen
-  });
+  };
 
-const datosEstadisticas = {
-  ...data.estadisticas,
-  rasgos: rasgosOrigen,
-  cicatrices: cicatricesOrigen
-};
-
+  renderizarEstadisticasAcordeon(datosEstadisticas);
   renderizarRasgosYCicatrices(rasgosOrigen, cicatricesOrigen);
   renderizarMisiones(misionesLocales);
   renderizarMochilaYSeguidores(data);
   renderizarCronicaAventurero(datosEstadisticas);
+}
+
+function renderizarCronicaAventurero(estadisticas = {}) {
+  const contenedor = document.getElementById("cronica-aventurero");
+  if (!contenedor) return;
+
+  try {
+    const { tituloArquetipo, resumenTextual } = generarResumenEvolucion(estadisticas);
+    contenedor.innerHTML = `
+      <div style="background: rgba(34, 24, 18, 0.88); border: 1px solid #b7791f; border-left: 4px solid #f6e05e; border-radius: 6px; padding: 14px 16px; margin-bottom: 16px;">
+        <small style="display: block; text-transform: uppercase; letter-spacing: 0.06em; color: #d69e2e; font-size: 0.72rem; margin-bottom: 4px;">
+          ✨ Crónica del Aventurero
+        </small>
+        <h3 style="margin: 0 0 8px 0; font-family: 'Cinzel', serif; color: #f6e05e; font-size: 1.1rem;">
+          ${tituloArquetipo}
+        </h3>
+        <p style="margin: 0; color: #edf2f7; font-size: 0.92rem; line-height: 1.5;">
+          ${resumenTextual}
+        </p>
+      </div>
+    `;
+  } catch (err) {
+    console.warn("Aviso al generar la crónica del aventurero:", err);
+  }
 }
 
 // Inicialización del DOM y los modales del Gremio
@@ -177,7 +307,7 @@ function renderizarRasgosYCicatrices(rasgos = {}, cicatrices = {}) {
         typeof item === "string"
           ? { nombre: item, acumulaciones: 1, icono: "✨" }
           : {
-              nombre: item.nombre || item.titulo || "Desconocido",
+              nombre: obtenerNombreItem(item, "Desconocido"),
               acumulaciones: Number(item.contador || item.acumulaciones || 1),
               icono: item.icono || "✨",
               desc: item.desc || item.descripcion || ""
@@ -187,7 +317,7 @@ function renderizarRasgosYCicatrices(rasgos = {}, cicatrices = {}) {
     return Object.entries(datos).map(([key, val]) => {
       if (typeof val === "object" && val !== null) {
         return {
-          nombre: val.nombre || key,
+          nombre: obtenerNombreItem(val, key),
           acumulaciones: Number(val.contador || val.acumulaciones || 1),
           icono: val.icono || "✨",
           desc: val.desc || ""
@@ -230,11 +360,14 @@ function inicializarAcordeon() {
   const panelContenido = document.getElementById("panel-contenido");
 
   botones.forEach((boton) => {
+    if (boton.dataset.acordeonBound === "true") return;
+    boton.dataset.acordeonBound = "true";
+
     boton.addEventListener("click", () => {
       const tabNombre = boton.getAttribute("data-tab");
       const tabObjetivo = document.getElementById(`tab-${tabNombre}`);
 
-      if (!tabObjetivo) return;
+      if (!tabObjetivo || !panelContenido) return;
 
       if (boton.classList.contains("activo")) {
         boton.classList.remove("activo");
@@ -325,8 +458,8 @@ async function completarMisionLocal(index) {
 
     mision.estado = "TERMINADA";
 
-    const gananciaPrestigio = paginas + Math.floor(Math.random() * (paginas + 1));
-    const gananciaMarcapaginas = Math.floor(Math.random() * (paginas || 1)) + 1;
+    const prestigioBase = paginas + Math.floor(Math.random() * (paginas + 1));
+    const marcapaginasBase = Math.floor(Math.random() * (paginas || 1)) + 1;
 
     const userSnap = await getDoc(currentUserDocRef);
     const userData = userSnap.exists() ? userSnap.data() : {};
@@ -337,29 +470,52 @@ async function completarMisionLocal(index) {
     const mochilaActualizada = [...mochilaActual];
     let mensajeObjeto = "";
     if (encuentro.recompensaObjeto) {
+      const nombreObj = obtenerNombreItem(encuentro.recompensaObjeto, "Artefacto Mágico");
       if (!objetoYaExisteEnMochila(mochilaActualizada, encuentro.recompensaObjeto)) {
-        mochilaActualizada.push(encuentro.recompensaObjeto);
-        mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${encuentro.recompensaObjeto.nombre}"`;
+        mochilaActualizada.push({
+          ...encuentro.recompensaObjeto,
+          nombre: nombreObj
+        });
+        mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${nombreObj}"`;
       } else {
-        mensajeObjeto = `\n🎒 Ya poseías "${encuentro.recompensaObjeto.nombre}" en tu mochila.`;
+        mensajeObjeto = `\n🎒 Ya poseías "${nombreObj}" en tu mochila.`;
       }
     } else {
       mensajeObjeto = `\n🍃 Esta vez el calabozo no reveló ningún objeto material.`;
     }
 
     const nuevosSeguidores = [...seguidoresActuales];
+    let seguidorRecienDesbloqueado = null;
     let mensajeSeguidor = "";
     if (encuentro.seguidorDesbloqueado) {
-      const yaExiste = seguidoresActuales.some((s) => s.nombre === encuentro.seguidorDesbloqueado.nombre);
+      const fichaSeg = buscarFichaBancoSeguidor(encuentro.seguidorDesbloqueado) || encuentro.seguidorDesbloqueado;
+      const nombreSeg = obtenerNombreItem(fichaSeg, "Compañero");
+      const yaExiste = seguidoresActuales.some(
+        (s) => normalizarClave(obtenerNombreItem(s, "")) === normalizarClave(nombreSeg)
+      );
       if (!yaExiste) {
-        nuevosSeguidores.push({
-          nombre: encuentro.seguidorDesbloqueado.nombre,
-          frase: encuentro.seguidorDesbloqueado.frase,
+        const frasesSeg = Array.isArray(fichaSeg.frasesFinalLectura) ? fichaSeg.frasesFinalLectura : undefined;
+        const nuevoSeg = {
+          id: fichaSeg.id || encuentro.seguidorDesbloqueado.id || null,
+          nombre: nombreSeg,
+          frase: frasesSeg?.[0] || fichaSeg.frase || encuentro.seguidorDesbloqueado.frase || "",
+          frasesFinalLectura: frasesSeg,
+          efectos: fichaSeg.efectos || null,
           origen: tituloLibro
-        });
-        mensajeSeguidor = `\n👥 ¡Nuevo compañero! "${encuentro.seguidorDesbloqueado.nombre}" se ha unido a tus viajes.`;
+        };
+        nuevosSeguidores.push(nuevoSeg);
+        seguidorRecienDesbloqueado = nuevoSeg;
+        mensajeSeguidor = `\n👥 ¡Nuevo compañero! "${nombreSeg}" se ha unido a tus viajes.`;
       }
     }
+
+    const { prestigioFinal, marcapaginasFinal, notasActivas } = calcularBonificadoresEquipo(
+      mochilaActualizada,
+      nuevosSeguidores,
+      prestigioBase,
+      marcapaginasBase,
+      seguidorRecienDesbloqueado
+    );
 
     let bonusClanText = "";
     if (mision.esGrupal && userData.clanId) {
@@ -371,8 +527,8 @@ async function completarMisionLocal(index) {
 
     await updateDoc(currentUserDocRef, {
       misionesSecundarias: misionesLocales,
-      prestigio: increment(gananciaPrestigio),
-      marcapaginas: increment(gananciaMarcapaginas),
+      prestigio: increment(prestigioFinal),
+      marcapaginas: increment(marcapaginasFinal),
       paginasLeidas: increment(paginas),
       librosCompletados: increment(1),
       mochila: mochilaActualizada,
@@ -385,10 +541,12 @@ async function completarMisionLocal(index) {
     let infoRecompensas = "";
     if (resultadoRecompensa && resultadoRecompensa.recompensas.length > 0) {
       const nombresObtenidos = resultadoRecompensa.recompensas
-        .map((r) => `${r.item.icono || (r.tipo === "rasgos" ? "✨" : "🩸")} ${r.item.nombre}`)
+        .map((r) => `${r.item.icono || (r.tipo === "rasgos" ? "✨" : "🩸")} ${obtenerNombreItem(r.item, "Huella")}`)
         .join(", ");
       infoRecompensas = `\n✨ Rasgos/Cicatrices: ${nombresObtenidos}`;
     }
+
+    const notasEquipoTexto = notasActivas.length > 0 ? `\n⚡ Efectos activos: ${notasActivas.join(" · ")}` : "";
 
     const idUnicoLibro =
       tituloLibro
@@ -413,7 +571,7 @@ async function completarMisionLocal(index) {
     await asegurarHiloTaberna(currentUserId, datosLibroParaAtlas, "misiones");
 
     alert(
-      `🎉 ¡Portal del libro Explorado con Éxito!\n\n🏆 +${gananciaPrestigio} Prestigio\n🔖 +${gananciaMarcapaginas} Marcapáginas${mensajeObjeto}${mensajeSeguidor}${infoRecompensas}${bonusClanText}\n📚 El lomo luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`
+      `🎉 ¡Portal del libro Explorado con Éxito!\n\n🏆 +${prestigioFinal} Prestigio\n🔖 +${marcapaginasFinal} Marcapáginas${notasEquipoTexto}${mensajeObjeto}${mensajeSeguidor}${infoRecompensas}${bonusClanText}\n📚 El lomo luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`
     );
 
     await cargarDatosAventurero(currentUserDocRef);
@@ -642,7 +800,8 @@ async function completarMisionDesdePerfil(id, data, userId) {
     await updateDoc(misionRef, updates);
 
     const paginas = Number(data.paginas) || 100;
-    const prestigioTotal = Math.round(paginas * 0.5 + 100);
+    const prestigioBase = Math.round(paginas * 0.5 + 100);
+    const marcapaginasBase = Math.max(1, Math.floor(paginas / 25));
 
     const userDocSnap = await getDoc(userRef);
     let mochilaActual = [];
@@ -657,32 +816,58 @@ async function completarMisionDesdePerfil(id, data, userId) {
     const mochilaActualizada = [...mochilaActual];
     let mensajeObjeto = "";
     if (encuentro.recompensaObjeto) {
+      const nombreObj = obtenerNombreItem(encuentro.recompensaObjeto, "Artefacto Mágico");
       if (!objetoYaExisteEnMochila(mochilaActualizada, encuentro.recompensaObjeto)) {
-        mochilaActualizada.push(encuentro.recompensaObjeto);
-        mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${encuentro.recompensaObjeto.nombre}" (${encuentro.recompensaObjeto.rareza}: ${encuentro.recompensaObjeto.efecto})`;
+        mochilaActualizada.push({
+          ...encuentro.recompensaObjeto,
+          nombre: nombreObj
+        });
+        const rarezaTexto = encuentro.recompensaObjeto.rareza || encuentro.recompensaObjeto.rarity || "Común";
+        const efectoTexto = encuentro.recompensaObjeto.efecto || encuentro.recompensaObjeto.descripcion || "";
+        mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${nombreObj}" (${rarezaTexto}${efectoTexto ? `: ${efectoTexto}` : ""})`;
       } else {
-        mensajeObjeto = `\n🎒 Ya poseías "${encuentro.recompensaObjeto.nombre}" en tu mochila.`;
+        mensajeObjeto = `\n🎒 Ya poseías "${nombreObj}" en tu mochila.`;
       }
     } else {
       mensajeObjeto = `\n🍃 Esta vez el calabozo no reveló ningún objeto material.`;
     }
 
     const nuevosSeguidores = [...seguidoresActuales];
+    let seguidorRecienDesbloqueado = null;
     let mensajeSeguidor = "";
     if (encuentro.seguidorDesbloqueado) {
-      const yaExiste = seguidoresActuales.some((s) => s.nombre === encuentro.seguidorDesbloqueado.nombre);
+      const fichaSeg = buscarFichaBancoSeguidor(encuentro.seguidorDesbloqueado) || encuentro.seguidorDesbloqueado;
+      const nombreSeg = obtenerNombreItem(fichaSeg, "Compañero");
+      const yaExiste = seguidoresActuales.some(
+        (s) => normalizarClave(obtenerNombreItem(s, "")) === normalizarClave(nombreSeg)
+      );
       if (!yaExiste) {
-        nuevosSeguidores.push({
-          nombre: encuentro.seguidorDesbloqueado.nombre,
-          frase: encuentro.seguidorDesbloqueado.frase,
+        const frasesSeg = Array.isArray(fichaSeg.frasesFinalLectura) ? fichaSeg.frasesFinalLectura : undefined;
+        const nuevoSeg = {
+          id: fichaSeg.id || encuentro.seguidorDesbloqueado.id || null,
+          nombre: nombreSeg,
+          frase: frasesSeg?.[0] || fichaSeg.frase || encuentro.seguidorDesbloqueado.frase || "",
+          frasesFinalLectura: frasesSeg,
+          efectos: fichaSeg.efectos || null,
           origen: data.titulo
-        });
-        mensajeSeguidor = `\n👥 ¡Nuevo compañero! "${encuentro.seguidorDesbloqueado.nombre}" se ha unido a tus viajes.`;
+        };
+        nuevosSeguidores.push(nuevoSeg);
+        seguidorRecienDesbloqueado = nuevoSeg;
+        mensajeSeguidor = `\n👥 ¡Nuevo compañero! "${nombreSeg}" se ha unido a tus viajes.`;
       }
     }
 
+    const { prestigioFinal, marcapaginasFinal, notasActivas } = calcularBonificadoresEquipo(
+      mochilaActualizada,
+      nuevosSeguidores,
+      prestigioBase,
+      marcapaginasBase,
+      seguidorRecienDesbloqueado
+    );
+
     await updateDoc(userRef, {
-      prestigio: increment(prestigioTotal),
+      prestigio: increment(prestigioFinal),
+      marcapaginas: increment(marcapaginasFinal),
       mochila: mochilaActualizada,
       seguidores: nuevosSeguidores,
       librosCompletados: increment(1),
@@ -705,8 +890,10 @@ async function completarMisionDesdePerfil(id, data, userId) {
     await registrarLibroEnBibliotecaYAtlas(userId, datosLibroParaAtlas);
     await asegurarHiloTaberna(userId, datosLibroParaAtlas, "misiones");
 
+    const notasEquipoTexto = notasActivas.length > 0 ? `\n⚡ Efectos activos: ${notasActivas.join(" · ")}` : "";
+
     alert(
-      `🎉 ¡Desafío superado y misión completada!\n\n🏆 +${prestigioTotal} Puntos de Prestigio${mensajeObjeto}${mensajeSeguidor}\n📚 El lomo ya luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`
+      `🎉 ¡Desafío superado y misión completada!\n\n🏆 +${prestigioFinal} Puntos de Prestigio\n🔖 +${marcapaginasFinal} Marcapáginas${notasEquipoTexto}${mensajeObjeto}${mensajeSeguidor}\n📚 El lomo ya luce en tu Estantería, el Atlas ha sido iluminado y ¡se ha abierto su debate en la Taberna!`
     );
 
     await cargarDatosAventurero(currentUserDocRef);
@@ -790,7 +977,7 @@ function renderizarMochilaYSeguidores(dataAventurero) {
       contenedorObjetos.innerHTML = objetos
         .map((obj) => {
           const icono = obj.icono || "🎁";
-          const nombre = obj.nombre || obj.name || obj.titulo || obj.title || "Artefacto Mágico";
+          const nombre = obtenerNombreItem(obj, "Artefacto Mágico");
           const efecto = obj.efecto || obj.descripcion || obj.desc || "Sin efecto descrito en los tomos.";
           const rareza = obj.rareza || obj.rarity || "";
           const rarezaHtml = rareza ? `<span style="font-size: 0.7rem; color: #f6ad55; font-weight: bold;">[${rareza}]</span>` : "";
@@ -816,12 +1003,13 @@ function renderizarMochilaYSeguidores(dataAventurero) {
     } else {
       contenedorSeguidores.innerHTML = seguidores
         .map((seg) => {
+          const nombreSeg = obtenerNombreItem(seg, "Compañero");
           const fraseAleatoria = obtenerFraseAleatoriaSeguidor(seg);
           const origenHtml = seg.origen ? `<small style="display:block; color:#cbd5e0; font-size:0.75rem; margin-top:4px;">Origen: ${seg.origen}</small>` : "";
 
           return `
             <div style="background: rgba(31, 22, 17, 0.88); border-left: 4px solid #d69e2e; padding: 10px 14px; border-radius: 0 6px 6px 0; margin-bottom: 10px;">
-              <strong style="color: #f6e05e; font-size: 0.95rem; display: block;">${seg.nombre || "Compañero"}</strong>
+              <strong style="color: #f6e05e; font-size: 0.95rem; display: block;">${nombreSeg}</strong>
               <p style="margin: 5px 0 0 0; font-size: 0.88rem; font-style: italic; color: #edf2f7;">«${fraseAleatoria}»</p>
               ${origenHtml}
             </div>
@@ -829,29 +1017,5 @@ function renderizarMochilaYSeguidores(dataAventurero) {
         })
         .join("");
     }
-  }
-}
-
-function renderizarCronicaAventurero(estadisticas = {}) {
-  const contenedor = document.getElementById("cronica-aventurero");
-  if (!contenedor) return;
-
-  try {
-    const { tituloArquetipo, resumenTextual } = generarResumenEvolucion(estadisticas);
-    contenedor.innerHTML = `
-      <div style="background: rgba(34, 24, 18, 0.88); border: 1px solid #b7791f; border-left: 4px solid #f6e05e; border-radius: 6px; padding: 14px 16px; margin-bottom: 16px;">
-        <small style="display: block; text-transform: uppercase; letter-spacing: 0.06em; color: #d69e2e; font-size: 0.72rem; margin-bottom: 4px;">
-          ✨ Crónica del Aventurero
-        </small>
-        <h3 style="margin: 0 0 8px 0; font-family: 'Cinzel', serif; color: #f6e05e; font-size: 1.1rem;">
-          ${tituloArquetipo}
-        </h3>
-        <p style="margin: 0; color: #edf2f7; font-size: 0.92rem; line-height: 1.5;">
-          ${resumenTextual}
-        </p>
-      </div>
-    `;
-  } catch (err) {
-    console.warn("Aviso al generar la crónica del aventurero:", err);
   }
 }
