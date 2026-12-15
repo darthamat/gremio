@@ -18,7 +18,7 @@
           <h1 class="guild-title" style="margin:0;">El Mercado del Gremio</h1>
           <p class="guild-motto" style="margin:4px 0 0;">«Intercambia reliquias, arma tu equipo y haz sonar los Marcapáginas.»</p>
         </div>
-        <a href="index.html" class="book-btn">← Volver al Gremio</a>
+        <a href="gremio.html" class="book-btn">← Volver al Gremio</a>
       </div>
     </header>
 
@@ -38,7 +38,7 @@
   <script type="module">
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
     import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-    import { db } from "./js/firebase.js";
+    import { db } from "./js/firebase-config.js";
     import { COLECCION_PERFILES } from "./js/mercadoService.js";
     import { renderizarMercado } from "./js/mercadoUI.js";
 
