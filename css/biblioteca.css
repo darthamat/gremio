@@ -19,12 +19,11 @@ body {
    HEADER Y BOTONES
    ========================================================================== */
 .header-biblioteca {
-  display: flex;
-  justify-content: space-between;
+display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   max-width: 1100px;
   margin: 0 auto 20px auto;
-  flex-wrap: wrap;
   gap: 15px;
 }
 
@@ -35,6 +34,7 @@ body {
 }
 
 .btn-regresar, .btn-agregar {
+  justify-self: start;
   background: #2a2a3b;
   color: #fff;
   padding: 10px 18px;

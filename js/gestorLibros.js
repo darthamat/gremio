@@ -20,8 +20,11 @@ const db = getFirestore(app);
 
 const COLORES_GENERO_LOMO = {
   "ficción": "#c0392b",
+  "ficcion": "#c0392b",
   "fantasía": "#27ae60",
+  "fantasia": "#27ae60",
   "ciencia ficción": "#2980b9",
+  "ciencia ficcion": "#2980b9",
   "historia": "#d35400",
   "misterio": "#8e44ad",
   "terror": "#000000",
@@ -36,7 +39,11 @@ function obtenerNombreItem(item, fallback = "Elemento") {
 }
 
 function normalizarClave(texto) {
-  return String(texto || "").trim().toLowerCase();
+  return String(texto || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 }
 
 function objetoYaExisteEnMochila(mochila = [], objeto) {
@@ -61,110 +68,143 @@ function buscarFichaBancoSeguidor(seg) {
   );
 }
 
-function generarIdLibro(datosLibro = {}) {
+export function generarIdLibro(datosLibro = {}) {
   if (datosLibro.isbn) return String(datosLibro.isbn).trim();
 
   const titulo = datosLibro.titulo || datosLibro.libro || "libro-desconocido";
-  return String(titulo)
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, "")
-    .replace(/[\s_-]+/g, "-");
-}
-
-async function actualizarAtlasGenero(userId, genero, tituloLibro) {
-  if (!genero) return;
-  const generoId = String(genero).toLowerCase().trim();
-  const atlasRef = doc(db, `aventureros/${userId}/atlas`, generoId);
-
-  await setDoc(
-    atlasRef,
-    {
-      genero: genero,
-      librosLeidos: increment(1),
-      ultimoLibro: tituloLibro,
-      ultimaActualizacion: serverTimestamp()
-    },
-    { merge: true }
+  return (
+    normalizarClave(titulo)
+      .replace(/[^\w\s-]/g, "")
+      .replace(/[\s_-]+/g, "-") || "libro-desconocido"
   );
 }
 
+async function actualizarAtlasGenero(userId, genero, tituloLibro, sumarLibro = true) {
+  if (!genero) return;
+  const generoId = normalizarClave(genero) || "fantasia";
+  const atlasRef = doc(db, `aventureros/${userId}/atlas`, generoId);
+
+  const payload = {
+    genero,
+    ultimoLibro: tituloLibro,
+    ultimaActualizacion: serverTimestamp()
+  };
+
+  if (sumarLibro) {
+    payload.librosLeidos = increment(1);
+  }
+
+  await setDoc(atlasRef, payload, { merge: true });
+}
+
+async function persistirLibroEnBibliotecaYPerfil(userId, datosLibro, { esReto = false, retoId = null, esMisionSecundaria = false, sumarContadores = true }) {
+  const libroId = datosLibro.id || generarIdLibro(datosLibro);
+  const genero = datosLibro.genero || "Fantasía";
+  const generoNorm = normalizarClave(genero);
+  const paginas = Number(datosLibro.paginas) || 0;
+  const portada = datosLibro.portadaUrl || datosLibro.portada || DEFAULT_COVER_URL;
+  const colorLomo = datosLibro.colorLomo || COLORES_GENERO_LOMO[generoNorm] || COLORES_GENERO_LOMO.default;
+  const titulo = datosLibro.titulo || datosLibro.libro || "Libro sin título";
+  const autor = datosLibro.autor || "Desconocido";
+
+  const libroRef = doc(db, "biblioteca", libroId);
+  const libroSnap = await getDoc(libroRef);
+  const yaEraLectorGlobal = libroSnap.exists() && Array.isArray(libroSnap.data()?.lectores) && libroSnap.data().lectores.includes(userId);
+
+  const datosGlobal = {
+    titulo,
+    autor,
+    portadaUrl: portada,
+    paginas,
+    genero,
+    colorLomo,
+    isbn: datosLibro.isbn || null,
+    lectores: arrayUnion(userId)
+  };
+
+  if (!yaEraLectorGlobal && sumarContadores) {
+    datosGlobal.totalLectores = increment(1);
+  }
+
+  if (retoId) {
+    datosGlobal.retosAsociados = arrayUnion(retoId);
+  }
+
+  await setDoc(libroRef, datosGlobal, { merge: true });
+
+  const miLibroRef = doc(db, "aventureros", userId, "misLibros", libroId);
+  const datosMiLibro = {
+    libroId,
+    titulo,
+    autor,
+    portadaUrl: portada,
+    paginas,
+    genero,
+    colorLomo,
+    fechaFinLectura: datosLibro.fechaTerminado || serverTimestamp(),
+    esReto: Boolean(esReto),
+    retoId: retoId || null
+  };
+  if (esMisionSecundaria) {
+    datosMiLibro.esMisionSecundaria = true;
+  }
+  await setDoc(miLibroRef, datosMiLibro, { merge: true });
+
+  const userRef = doc(db, "aventureros", userId);
+  const updatesUser = {
+    estanteria: arrayUnion({
+      id: libroId,
+      titulo,
+      autor,
+      paginas,
+      colorLomo
+    })
+  };
+
+  if (sumarContadores) {
+    updatesUser.paginasLeidas = increment(paginas);
+    updatesUser.librosCompletados = increment(1);
+  }
+
+  await updateDoc(userRef, updatesUser);
+  await actualizarAtlasGenero(userId, genero, titulo, sumarContadores);
+
+  return { libroId, colorLomo };
+}
+
 /**
- * 1. REGISTRO DE LECTURA LIBRE (Desde la Biblioteca o Perfil)
+ * 1. REGISTRO DE LECTURA LIBRE
  */
 export async function registrarLecturaLibre(usuarioUid, datosLibro = {}) {
   try {
     const paginas = Number(datosLibro.paginas) || 0;
-    const portada = datosLibro.portadaUrl || datosLibro.portada || DEFAULT_COVER_URL;
-    const libroId = generarIdLibro(datosLibro);
-    const genero = datosLibro.genero || "Fantasía";
-    const generoNorm = String(genero).toLowerCase().trim();
-    const colorLomo = datosLibro.colorLomo || COLORES_GENERO_LOMO[generoNorm] || COLORES_GENERO_LOMO["default"];
-    const titulo = datosLibro.titulo || "Libro sin título";
-    const autor = datosLibro.autor || "Desconocido";
+    const libroId = datosLibro.id || generarIdLibro(datosLibro);
+    const miLibroRef = doc(db, "aventureros", usuarioUid, "misLibros", libroId);
+    const yaRegistrado = (await getDoc(miLibroRef)).exists();
 
     const bonusPrestigio = paginas > 0 ? Math.floor(Math.random() * paginas) + 1 : 0;
     const prestigioGanado = paginas + bonusPrestigio;
     const marcapaginasGanados = paginas > 0 ? Math.floor(Math.random() * paginas) + 1 : 1;
 
-    const libroRef = doc(db, "biblioteca", libroId);
-    await setDoc(
-      libroRef,
-      {
-        titulo,
-        autor,
-        portadaUrl: portada,
-        paginas,
-        genero,
-        colorLomo,
-        isbn: datosLibro.isbn || null,
-        lectores: arrayUnion(usuarioUid),
-        totalLectores: increment(1)
-      },
-      { merge: true }
-    );
-
-    const miLibroRef = doc(db, "aventureros", usuarioUid, "misLibros", libroId);
-    await setDoc(
-      miLibroRef,
-      {
-        libroId,
-        titulo,
-        autor,
-        portadaUrl: portada,
-        paginas,
-        genero,
-        colorLomo,
-        fechaFinLectura: serverTimestamp(),
-        esReto: false,
-        retoId: null
-      },
-      { merge: true }
-    );
-
     const userRef = doc(db, "aventureros", usuarioUid);
     await updateDoc(userRef, {
       prestigio: increment(prestigioGanado),
-      marcapaginas: increment(marcapaginasGanados),
-      paginasLeidas: increment(paginas),
-      librosCompletados: increment(1),
-      estanteria: arrayUnion({
-        id: libroId,
-        titulo,
-        autor,
-        paginas,
-        colorLomo
-      })
+      marcapaginas: increment(marcapaginasGanados)
     });
 
-    await actualizarAtlasGenero(usuarioUid, genero, titulo);
+    await persistirLibroEnBibliotecaYPerfil(
+      usuarioUid,
+      { ...datosLibro, id: libroId },
+      { esReto: false, retoId: null, sumarContadores: !yaRegistrado }
+    );
 
     return {
       exito: true,
       libroId,
       prestigio: prestigioGanado,
       marcapaginas: marcapaginasGanados,
-      xp: 0
+      xp: 0,
+      yaRegistrado
     };
   } catch (error) {
     console.error("Error al registrar lectura libre:", error);
@@ -173,20 +213,19 @@ export async function registrarLecturaLibre(usuarioUid, datosLibro = {}) {
 }
 
 /**
- * 2. COMPLETAR RETO DEL GREMIO (Desde retos.js)
+ * 2. COMPLETAR RETO DEL GREMIO
  */
 export async function completarRetoGremio(usuarioUid, datosReto = {}) {
   try {
     const paginas = Number(datosReto.paginas) || 0;
     const genero = datosReto.genero || "Fantasía";
-    const generoNorm = String(genero).toLowerCase().trim();
-    const colorLomo = datosReto.colorLomo || COLORES_GENERO_LOMO[generoNorm] || COLORES_GENERO_LOMO["default"];
-    const portada = datosReto.portadaUrl || datosReto.portada || DEFAULT_COVER_URL;
     const titulo = datosReto.titulo || datosReto.libro || "Misión del Gremio";
     const autor = datosReto.autor || "Desconocido";
+    const retoId = datosReto.id || null;
+    const libroId = datosReto.libroId || generarIdLibro(datosReto);
 
-    const retoId = datosReto.id;
-    const libroId = generarIdLibro(datosReto);
+    const miLibroRef = doc(db, "aventureros", usuarioUid, "misLibros", libroId);
+    const yaRegistrado = (await getDoc(miLibroRef)).exists();
 
     const encuentro = await generarEnfrentamientoFinal(titulo, autor, genero);
     const resultadoCombate = await mostrarModalEncuentro(encuentro);
@@ -200,16 +239,7 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
 
     const actualizacionesUsuario = {
       prestigio: increment(prestigioGanado),
-      marcapaginas: increment(marcapaginasGanados),
-      librosCompletados: increment(1),
-      paginasLeidas: increment(paginas),
-      estanteria: arrayUnion({
-        id: libroId,
-        titulo,
-        autor,
-        paginas,
-        colorLomo
-      })
+      marcapaginas: increment(marcapaginasGanados)
     };
 
     if (userSnap.exists()) {
@@ -217,7 +247,7 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
       const mochilaActual = [...(userData.mochila || userData.objetosMagicos || [])];
       const seguidoresActuales = [...(userData.seguidores || [])];
 
-      if (encuentro.recompensaObjeto && !objetoYaExisteEnMochila(mochilaActual, encuentro.recompensaObjeto)) {
+      if (encuentro?.recompensaObjeto && !objetoYaExisteEnMochila(mochilaActual, encuentro.recompensaObjeto)) {
         mochilaActual.push({
           ...encuentro.recompensaObjeto,
           nombre: obtenerNombreItem(encuentro.recompensaObjeto, "Artefacto Mágico")
@@ -225,7 +255,7 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
         actualizacionesUsuario.mochila = mochilaActual;
       }
 
-      if (encuentro.seguidorDesbloqueado) {
+      if (encuentro?.seguidorDesbloqueado) {
         const fichaSeg = buscarFichaBancoSeguidor(encuentro.seguidorDesbloqueado) || encuentro.seguidorDesbloqueado;
         const nombreSeg = obtenerNombreItem(fichaSeg, "Compañero");
         const yaExiste = seguidoresActuales.some(
@@ -248,45 +278,13 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
 
     await updateDoc(userRef, actualizacionesUsuario);
 
-    const libroRef = doc(db, "biblioteca", libroId);
-    await setDoc(
-      libroRef,
-      {
-        titulo,
-        autor,
-        portadaUrl: portada,
-        paginas,
-        genero,
-        colorLomo,
-        isbn: datosReto.isbn || null,
-        lectores: arrayUnion(usuarioUid),
-        totalLectores: increment(1),
-        retosAsociados: retoId ? arrayUnion(retoId) : []
-      },
-      { merge: true }
+    await persistirLibroEnBibliotecaYPerfil(
+      usuarioUid,
+      { ...datosReto, id: libroId, titulo, autor, paginas, genero },
+      { esReto: true, retoId, sumarContadores: !yaRegistrado }
     );
 
-    const miLibroRef = doc(db, "aventureros", usuarioUid, "misLibros", libroId);
-    await setDoc(
-      miLibroRef,
-      {
-        libroId,
-        titulo,
-        autor,
-        portadaUrl: portada,
-        paginas,
-        genero,
-        colorLomo,
-        fechaFinLectura: serverTimestamp(),
-        esReto: true,
-        retoId: retoId || null
-      },
-      { merge: true }
-    );
-
-    await actualizarAtlasGenero(usuarioUid, genero, titulo);
-
-    return { exito: true, libroId, encuentro, prestigioGanado, marcapaginasGanados };
+    return { exito: true, libroId, encuentro, prestigioGanado, marcapaginasGanados, yaRegistrado };
   } catch (error) {
     console.error("Error al registrar reto con enfrentamiento en gestorLibros:", error);
     return { exito: false, error };
@@ -294,7 +292,7 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
 }
 
 /**
- * 3. REGISTRO DE MISIÓN SECUNDARIA (Desde Perfil/Misiones)
+ * 3. REGISTRO DE MISIÓN SECUNDARIA
  */
 export async function crearMisionSecundaria(userId, datosMision = {}) {
   try {
@@ -326,7 +324,7 @@ export async function crearMisionSecundaria(userId, datosMision = {}) {
 
     if (esCompletadaDirecta) {
       await registrarLibroEnBibliotecaYAtlas(userId, {
-        id: nuevaMisionRef.id,
+        id: generarIdLibro({ titulo, autor, isbn: datosMision.isbn }),
         titulo,
         autor,
         paginas,
@@ -382,59 +380,17 @@ export async function unirseAMisionSecundaria(userId, misionId) {
 export async function registrarLibroEnBibliotecaYAtlas(userId, datosLibro = {}) {
   try {
     const libroId = datosLibro.id || generarIdLibro(datosLibro);
-    const genero = datosLibro.genero || "Fantasía";
-    const generoNorm = String(genero).toLowerCase().trim();
-    const paginas = Number(datosLibro.paginas) || 0;
-    const portada = datosLibro.portadaUrl || datosLibro.portada || DEFAULT_COVER_URL;
-    const colorLomo = datosLibro.colorLomo || COLORES_GENERO_LOMO[generoNorm] || COLORES_GENERO_LOMO["default"];
-    const titulo = datosLibro.titulo || datosLibro.libro || "Libro sin título";
-    const autor = datosLibro.autor || "Desconocido";
+    const miLibroRef = doc(db, "aventureros", userId, "misLibros", libroId);
+    const yaRegistrado = (await getDoc(miLibroRef)).exists();
 
-    const libroRef = doc(db, `aventureros/${userId}/misLibros`, libroId);
-    await setDoc(
-      libroRef,
-      {
-        libroId,
-        titulo,
-        autor,
-        genero,
-        paginas,
-        portadaUrl: portada,
-        fechaFinLectura: datosLibro.fechaTerminado || serverTimestamp(),
-        esMisionSecundaria: true
-      },
-      { merge: true }
-    );
-
-    const globalRef = doc(db, "biblioteca", libroId);
-    await setDoc(
-      globalRef,
-      {
-        titulo,
-        autor,
-        genero,
-        paginas,
-        portadaUrl: portada,
-        lectores: arrayUnion(userId),
-        totalLectores: increment(1)
-      },
-      { merge: true }
-    );
-
-    const userRef = doc(db, "aventureros", userId);
-    await updateDoc(userRef, {
-      estanteria: arrayUnion({
-        id: libroId,
-        titulo,
-        autor,
-        paginas,
-        colorLomo
-      })
+    await persistirLibroEnBibliotecaYPerfil(userId, { ...datosLibro, id: libroId }, {
+      esReto: false,
+      retoId: null,
+      esMisionSecundaria: true,
+      sumarContadores: !yaRegistrado
     });
 
-    await actualizarAtlasGenero(userId, genero, titulo);
-
-    return { exito: true };
+    return { exito: true, libroId, yaRegistrado };
   } catch (error) {
     console.error("Error registrando libro en biblioteca/atlas:", error);
     return { exito: false, error };

@@ -1,12 +1,12 @@
 // js/retos.js
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { 
-  getFirestore, 
-  collection, 
-  getDocs, 
-  doc, 
-  getDoc, 
-  updateDoc, 
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  doc,
+  getDoc,
+  updateDoc,
   arrayUnion,
   increment,
   query,
@@ -14,7 +14,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 import { completarRetoGremio, registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
-import { procesarRecompensaLectura } from "./sistemaGamificacion.js"; 
+import { procesarRecompensaLectura } from "./sistemaGamificacion.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
@@ -25,12 +25,24 @@ const db = getFirestore(app);
 let usuarioSesionId = null;
 let ejecucionEnProceso = false; // 🛡️ Banderola anti-doble clic
 
+const DEFAULT_COVER_URL = "https://via.placeholder.com/150x220?text=Sin+Portada";
+
+function parsearFecha(valorFecha) {
+  if (!valorFecha) return null;
+  if (typeof valorFecha?.toDate === "function") {
+    const d = valorFecha.toDate();
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(valorFecha);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     window.location.href = "index.html";
     return;
   }
-  
+
   if (usuarioSesionId === user.uid) return;
   usuarioSesionId = user.uid;
 
@@ -40,10 +52,10 @@ onAuthStateChanged(auth, async (user) => {
 
 function formatearIdAMesYAno(idDocumento, fechaCreacion) {
   const patron = /^reto(\d{2})_(\d{2})$/i;
-  const coincidencia = idDocumento.match(patron);
+  const coincidencia = String(idDocumento || "").match(patron);
 
   const meses = [
-    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", 
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
   ];
 
@@ -55,16 +67,14 @@ function formatearIdAMesYAno(idDocumento, fechaCreacion) {
     }
   }
 
-  if (fechaCreacion) {
-    const fecha = new Date(fechaCreacion);
-    const mesNombre = meses[fecha.getMonth()];
-    return `${mesNombre} ${fecha.getFullYear()}`;
+  const fechaObj = parsearFecha(fechaCreacion);
+  if (fechaObj) {
+    return `${meses[fechaObj.getMonth()]} ${fechaObj.getFullYear()}`;
   }
 
   return "Reto del Gremio";
 }
 
-// 🛡️ Función unificada para generar una clave única para el libro (evita duplicados)
 function generarIdUnicoLibro(tituloBase, idRetoOriginal) {
   const textoLimpio = (tituloBase || "reto_gremio")
     .toLowerCase()
@@ -72,8 +82,8 @@ function generarIdUnicoLibro(tituloBase, idRetoOriginal) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "_");
-  
-  const sufijo = (idRetoOriginal && idRetoOriginal !== "actual") ? idRetoOriginal : "mes_actual";
+
+  const sufijo = idRetoOriginal && idRetoOriginal !== "actual" ? idRetoOriginal : "mes_actual";
   return `${textoLimpio}_${sufijo}`;
 }
 
@@ -116,11 +126,11 @@ async function cargarYRenderizarRetos() {
     const userSnap = await getDoc(userRef);
     const usuarioData = userSnap.exists() ? userSnap.data() : {};
 
-    const retosAceptados = (usuarioData.retosAceptados || []).map(id => String(id).trim());
-    const retosCompletados = (usuarioData.retosCompletados || []).map(id => String(id).trim());
+    const retosAceptados = (usuarioData.retosAceptados || []).map((id) => String(id).trim());
+    const retosCompletados = (usuarioData.retosCompletados || []).map((id) => String(id).trim());
 
     const snapshot = await getDocs(collection(db, "retos"));
-    let todosLosRetos = [];
+    const todosLosRetos = [];
 
     snapshot.forEach((docSnap) => {
       todosLosRetos.push({
@@ -138,19 +148,24 @@ async function cargarYRenderizarRetos() {
       return;
     }
 
-   // Busca primero el que tenga la propiedad esActual: true, o bien ordénalos por ID descendente para coger el más reciente (ej. reto26_09)
-let retoActual = todosLosRetos.find(r => r.esActual === true) || 
-                 todosLosRetos.sort((a, b) => b.id.localeCompare(a.id))[0];
+    const retoActual =
+      todosLosRetos.find((r) => r.esActual === true) ||
+      [...todosLosRetos].sort((a, b) => b.id.localeCompare(a.id))[0];
 
- let retosHistoricos = todosLosRetos.filter(r => {
-  if (r.id === retoActual.id) return false;
-  if (retoActual.titulo && r.titulo && retoActual.titulo.toLowerCase() === r.titulo.toLowerCase() && r.id.startsWith("reto")) {
-    return false;
-  }
-  return true;
-});
-
-    retosHistoricos.sort((a, b) => b.id.localeCompare(a.id));
+    const retosHistoricos = todosLosRetos
+      .filter((r) => {
+        if (r.id === retoActual.id) return false;
+        if (
+          retoActual.titulo &&
+          r.titulo &&
+          retoActual.titulo.toLowerCase() === r.titulo.toLowerCase() &&
+          r.id.startsWith("reto")
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.id.localeCompare(a.id));
 
     const elProponente = document.getElementById("proponente-reto");
     const proponenteNombre = retoActual.proponente || "un misterioso aventurero del Cónclave";
@@ -168,15 +183,16 @@ let retoActual = todosLosRetos.find(r => r.esActual === true) ||
     const paginas = retoActual.paginas || "N/A";
     const fechaPublicacion = retoActual.fechaPublicacion || "Desconocida";
     const recompensaPuntos = Number(paginas) || 0;
-    const portadaImagen = retoActual.portadaUrl || retoActual.portada || 'https://via.placeholder.com/150x220?text=Sin+Portada';
+    const portadaImagen = retoActual.portadaUrl || retoActual.portada || DEFAULT_COVER_URL;
 
-    const mensajeProponente = 
-      retoActual.mensajeProponente || 
-      retoActual.mensaje || 
-      retoActual.proclama || 
+    const mensajeProponente =
+      retoActual.mensajeProponente ||
+      retoActual.mensaje ||
+      retoActual.proclama ||
       `Por orden del Archimago Aurelius Vane, yo, la gran Lectora Lady Elena Astralis, en nombre de ${proponenteNombre}, convoco a todos los miembros a explorar esta obra.`;
 
-    const objetivoAdmin = retoActual.objetivoAdmin || 
+    const objetivoAdmin =
+      retoActual.objetivoAdmin ||
       `Completar la lectura íntegra del tomo antes de que termine el ciclo mensual y compartir vuestras reflexiones en la Taberna de la Tinta.`;
 
     if (contenedorActual) {
@@ -188,14 +204,14 @@ let retoActual = todosLosRetos.find(r => r.esActual === true) ||
 
         <div class="card-reto-actual">
           <div class="portada-frame">
-            <img src="${portadaImagen}" 
-                 alt="${retoActual.titulo}" 
-                 onerror="this.onerror=null; this.src='https://via.placeholder.com/150x220?text=Sin+Portada';">
-            ${esCompletadoActual ? `<div class="sello-cera-css">COMPLETADO</div>` : ''}
+            <img src="${portadaImagen}"
+                 alt="${retoActual.titulo || "Misión del Mes"}"
+                 onerror="this.onerror=null; this.src='${DEFAULT_COVER_URL}';">
+            ${esCompletadoActual ? `<div class="sello-cera-css">COMPLETADO</div>` : ""}
           </div>
           <div class="info-reto-actual">
             <h2>${retoActual.titulo || "Misión del Mes"}</h2>
-            
+
             <div class="bloque-resumen">
               <strong>📖 Resumen de la Obra:</strong>
               <p>${resumenFinal}</p>
@@ -203,7 +219,7 @@ let retoActual = todosLosRetos.find(r => r.esActual === true) ||
 
             <div class="ficha-tecnica">
               <div class="ficha-item">
-                <span>✍️ Cronista:</span> 
+                <span>✍️ Cronista:</span>
                 <div class="ficha-item-autor">
                   <strong class="autor-hover" id="autor-link">${autor}</strong>
                   <div class="tooltip-autor" id="tooltip-autor">
@@ -228,21 +244,25 @@ let retoActual = todosLosRetos.find(r => r.esActual === true) ||
             </div>
 
             <div class="acciones-reto">
-              ${esCompletadoActual ? `
+              ${
+                esCompletadoActual
+                  ? `
                 <div class="bloque-completado">
                   <div class="sello-completado">📜 MISIÓN CUMPLIDA</div>
                   <a href="taberna.html?retoId=${retoActual.id}" class="btn-magico btn-taberna">
                     🍻 Comentar en la Taberna
                   </a>
                 </div>
-              ` : `
-                <button id="btn-aceptar" class="btn-magico ${esAceptadoActual ? 'aceptado' : ''}" ${esAceptadoActual ? 'disabled' : ''}>
-                  ${esAceptadoActual ? '⚔️ Misión Aceptada' : '🗡️ Aceptar Misión'}
+              `
+                  : `
+                <button id="btn-aceptar" class="btn-magico ${esAceptadoActual ? "aceptado" : ""}" ${esAceptadoActual ? "disabled" : ""}>
+                  ${esAceptadoActual ? "⚔️ Misión Aceptada" : "🗡️ Aceptar Misión"}
                 </button>
                 <button id="btn-terminar" class="btn-magico exito">
                   ✨ Marcar Misión Completada
                 </button>
-              `}
+              `
+              }
             </div>
           </div>
         </div>
@@ -274,7 +294,6 @@ let retoActual = todosLosRetos.find(r => r.esActual === true) ||
       }
     }
 
-    // Renderizar Retos Pasados
     const contenedorPasados = document.getElementById("contenedor-retos-pasados");
     if (contenedorPasados) {
       contenedorPasados.innerHTML = "";
@@ -290,34 +309,38 @@ let retoActual = todosLosRetos.find(r => r.esActual === true) ||
           item.className = "card-reto-pasado";
           item.innerHTML = `
             <div class="portada-miniatura">
-              <img src="${reto.portadaUrl || reto.portada || 'https://via.placeholder.com/150x220?text=Sin+Portada'}" 
-                   alt="${reto.titulo}" 
-                   onerror="this.onerror=null; this.src='https://via.placeholder.com/150x220?text=Sin+Portada';">
-              ${fueCompletado ? `<div class="sello-completado mini">COMPLETADO</div>` : ''}
+              <img src="${reto.portadaUrl || reto.portada || DEFAULT_COVER_URL}"
+                   alt="${reto.titulo || "Reto Antiguo"}"
+                   onerror="this.onerror=null; this.src='${DEFAULT_COVER_URL}';">
+              ${fueCompletado ? `<div class="sello-completado mini">COMPLETADO</div>` : ""}
             </div>
             <div class="info-reto-pasado">
               <div class="fecha-reto-header">📅 Expedición de ${tituloFecha}</div>
-              <h3>${reto.titulo || 'Reto Antiguo'}</h3>
-              <span class="proponente-pasado">Autor: <strong>${reto.autor || 'Desconocido'}</strong></span>
+              <h3>${reto.titulo || "Reto Antiguo"}</h3>
+              <span class="proponente-pasado">Autor: <strong>${reto.autor || "Desconocido"}</strong></span>
               <span class="proponente-pasado">Páginas: <strong>${puntosHistorico} pág.</strong></span>
-              
+
               <div class="acciones-reto-pasado">
-                ${fueCompletado ? `
+                ${
+                  fueCompletado
+                    ? `
                   <a href="taberna.html?retoId=${reto.id}" class="btn-magico btn-taberna mini">
                     🍻 Comentar en la Taberna
                   </a>
-                ` : `
+                `
+                    : `
                   <button class="btn-magico exito btn-completar-pasado" data-id="${reto.id}" data-puntos="${puntosHistorico}">
                     ✨ Completar (+${puntosHistorico} pág.)
                   </button>
-                `}
+                `
+                }
               </div>
             </div>
           `;
           contenedorPasados.appendChild(item);
         });
 
-        contenedorPasados.querySelectorAll(".btn-completar-pasado").forEach(btn => {
+        contenedorPasados.querySelectorAll(".btn-completar-pasado").forEach((btn) => {
           btn.onclick = async (e) => {
             const boton = e.currentTarget;
             const idReto = boton.getAttribute("data-id");
@@ -327,7 +350,6 @@ let retoActual = todosLosRetos.find(r => r.esActual === true) ||
         });
       }
     }
-
   } catch (error) {
     console.error("Error al cargar las misiones del Gremio:", error);
   }
@@ -365,33 +387,41 @@ async function cargarMisionesSecundariasGlobales() {
       card.className = "card-reto-pasado reto-secundario";
       card.innerHTML = `
         <div class="portada-miniatura">
-          <img src="${mision.portadaUrl || 'https://via.placeholder.com/150x220?text=Sin+Portada'}" 
-               alt="${mision.titulo}"
-               onerror="this.onerror=null; this.src='https://via.placeholder.com/150x220?text=Sin+Portada';">
-          ${completadaPorMi ? `<div class="sello-completado mini">COMPLETADO</div>` : ''}
+          <img src="${mision.portadaUrl || DEFAULT_COVER_URL}"
+               alt="${mision.titulo || "Misión Secundaria"}"
+               onerror="this.onerror=null; this.src='${DEFAULT_COVER_URL}';">
+          ${completadaPorMi ? `<div class="sello-completado mini">COMPLETADO</div>` : ""}
         </div>
         <div class="info-reto-pasado">
           <span class="badge-tipo">Misión Secundaria</span>
-          <h3>${mision.titulo}</h3>
-          <span class="proponente-pasado">Autor: <strong>${mision.autor || 'Desconocido'}</strong></span>
-          <span class="proponente-pasado">Género: <strong>${mision.genero || 'Fantasía'}</strong></span>
+          <h3>${mision.titulo || "Misión Secundaria"}</h3>
+          <span class="proponente-pasado">Autor: <strong>${mision.autor || "Desconocido"}</strong></span>
+          <span class="proponente-pasado">Género: <strong>${mision.genero || "Fantasía"}</strong></span>
           <span class="proponente-pasado">Páginas: <strong>${mision.paginas || 0} pág.</strong></span>
-          <span class="proponente-pasado"><small>Creada por: ${mision.creadorNombre || 'Un Aventurero'}</small></span>
+          <span class="proponente-pasado"><small>Creada por: ${mision.creadorNombre || "Un Aventurero"}</small></span>
 
           <div class="acciones-reto-pasado" style="margin-top: 10px;">
-            ${completadaPorMi ? `
+            ${
+              completadaPorMi
+                ? `
               <span class="sello-completado mini">✨ Lectura Finalizada</span>
-            ` : `
-              ${!aceptadaPorMi ? `
+            `
+                : `
+              ${
+                !aceptadaPorMi
+                  ? `
                 <button class="btn-magico btn-aceptar-secundaria" data-id="${idMision}">
                   🗡️ Unirme a la Misión
                 </button>
-              ` : `
+              `
+                  : `
                 <button class="btn-magico exito btn-completar-secundaria" data-id="${idMision}">
                   ✨ Marcar como Leído
                 </button>
-              `}
-            `}
+              `
+              }
+            `
+            }
           </div>
         </div>
       `;
@@ -399,20 +429,18 @@ async function cargarMisionesSecundariasGlobales() {
       contenedor.appendChild(card);
     });
 
-    contenedor.querySelectorAll(".btn-aceptar-secundaria").forEach(btn => {
+    contenedor.querySelectorAll(".btn-aceptar-secundaria").forEach((btn) => {
       btn.onclick = (e) => aceptarMisionSecundaria(e.currentTarget.getAttribute("data-id"));
     });
 
-    contenedor.querySelectorAll(".btn-completar-secundaria").forEach(btn => {
+    contenedor.querySelectorAll(".btn-completar-secundaria").forEach((btn) => {
       btn.onclick = (e) => completarMisionSecundaria(e.currentTarget.getAttribute("data-id"), e.currentTarget);
     });
-
   } catch (err) {
     console.error("Error al cargar misiones secundarias globales:", err);
   }
 }
 
-// Aceptar Misión Secundaria
 async function aceptarMisionSecundaria(misionId) {
   try {
     const misionRef = doc(db, "misionesSecundarias", misionId);
@@ -425,15 +453,13 @@ async function aceptarMisionSecundaria(misionId) {
   }
 }
 
-// Completar Misión Secundaria
-// Completar Misión Secundaria (Con Enfrentamiento Final y Alerta de Botín)
-// Completar Misión Secundaria (Sin XP, solo Prestigio, Marcapáginas, Botín y Huellas)
 async function completarMisionSecundaria(misionId, elementoBoton) {
   if (ejecucionEnProceso) return;
   ejecucionEnProceso = true;
 
   if (elementoBoton) {
     elementoBoton.disabled = true;
+    elementoBoton.dataset.textoOriginal = elementoBoton.textContent;
     elementoBoton.textContent = "⌛ Invocando al Maestro del Calabozo...";
   }
 
@@ -441,23 +467,24 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
     const misionRef = doc(db, "misionesSecundarias", misionId);
     const misionSnap = await getDoc(misionRef);
 
-    if (!misionSnap.exists()) {
-      ejecucionEnProceso = false;
+    if (!misionSnap.exists()) return;
+
+    const data = misionSnap.data();
+    const yaCompletadaPorMi = (data.usuariosCompletaron || []).includes(usuarioSesionId);
+    if (yaCompletadaPorMi) {
+      await cargarMisionesSecundariasGlobales();
       return;
     }
 
-    const data = misionSnap.data();
     const esCreador = data.creadorId === usuarioSesionId;
     const paginas = Number(data.paginas) || 0;
     const genero = data.genero || "Fantasía";
     const tituloLibro = data.titulo || "Misión Secundaria";
     const autorLibro = data.autor || "Desconocido";
 
-    // ⚔️ 1. INVOCAR ENFRENTAMIENTO FINAL
     const encuentro = await generarEnfrentamientoFinal(tituloLibro, autorLibro, genero);
     await mostrarModalEncuentro(encuentro);
 
-    // 2. Procesar recompensas de mochila y seguidores del enfrentamiento
     const userRef = doc(db, "aventureros", usuarioSesionId);
     const userSnap = await getDoc(userRef);
     let mochilaActual = [];
@@ -471,56 +498,49 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
 
     const mochilaActualizada = [...mochilaActual];
     let nombreObjetoGanado = null;
-    if (encuentro.recompensaObjeto) {
+    if (encuentro?.recompensaObjeto) {
       mochilaActualizada.push(encuentro.recompensaObjeto);
       nombreObjetoGanado = encuentro.recompensaObjeto.nombre || "Objeto Mágico";
     }
 
-    let nuevosSeguidores = [...seguidoresActuales];
+    const nuevosSeguidores = [...seguidoresActuales];
     let nombreSeguidorGanado = null;
-    if (encuentro.seguidorDesbloqueado) {
-      const yaExiste = seguidoresActuales.some(s => s.nombre === encuentro.seguidorDesbloqueado.nombre);
+    if (encuentro?.seguidorDesbloqueado) {
+      const yaExiste = seguidoresActuales.some((s) => s.nombre === encuentro.seguidorDesbloqueado.nombre);
       if (!yaExiste) {
         nuevosSeguidores.push(encuentro.seguidorDesbloqueado);
         nombreSeguidorGanado = encuentro.seguidorDesbloqueado.nombre;
       }
     }
 
-    // OJO: Sin ganancia de XP (se mantiene en 0), solo Prestigio y Marcapáginas
     const gananciaPrestigio = paginas + Math.floor(Math.random() * (paginas + 1));
     const gananciaMarcapaginas = Math.floor(Math.random() * (paginas || 1)) + 1;
 
-    // 3. Guardar métricas principales y botín en Firestore (sin XP)
     await updateDoc(userRef, {
       prestigio: increment(gananciaPrestigio),
       marcapaginas: increment(gananciaMarcapaginas),
-      paginasLeidas: increment(paginas),
-      librosCompletados: increment(1),
       mochila: mochilaActualizada,
       seguidores: nuevosSeguidores
     });
 
-    // 🎲 4. Tirada estocástica de Rasgo / Cicatriz
     const resRecompensa = await procesarRecompensaLectura(usuarioSesionId, genero, paginas);
 
-    // 5. Registrar libro en Atlas y Biblioteca usando ID robusto
     const idUnicoLibro = generarIdUnicoLibro(data.titulo, misionId);
     const datosLibro = {
       id: idUnicoLibro,
       titulo: data.titulo,
       autor: autorLibro,
-      genero: genero,
-      paginas: paginas,
-      portadaUrl: data.portadaUrl || "https://via.placeholder.com/150x220?text=Sin+Portada",
+      genero,
+      paginas,
+      portadaUrl: data.portadaUrl || DEFAULT_COVER_URL,
       fechaTerminado: new Date().toISOString()
     };
 
     await registrarLibroEnBibliotecaYAtlas(usuarioSesionId, datosLibro);
 
-    // 6. Formatear mensaje visual de recompensas y huellas
     let msgHuellas = "";
-    if (resRecompensa && resRecompensa.recompensas) {
-      resRecompensa.recompensas.forEach(r => {
+    if (resRecompensa && Array.isArray(resRecompensa.recompensas)) {
+      resRecompensa.recompensas.forEach((r) => {
         if (r.tipo === "rasgos") {
           msgHuellas += `\n✨ Rasgo Impregnado: ${r.item.nombre}`;
         } else {
@@ -533,32 +553,25 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
     if (nombreObjetoGanado) msgBotin += `\n🎁 Objeto en la Mochila: **${nombreObjetoGanado}**`;
     if (nombreSeguidorGanado) msgBotin += `\n🤝 Nuevo Aliado: **${nombreSeguidorGanado}**`;
 
-    // Marcar misión como completada
-    if (esCreador) {
-      await updateDoc(misionRef, {
-        activa: false,
-        usuariosCompletaron: arrayUnion(usuarioSesionId)
-      });
-    } else {
-      await updateDoc(misionRef, {
-        usuariosCompletaron: arrayUnion(usuarioSesionId)
-      });
-    }
+    await updateDoc(misionRef, {
+      ...(esCreador ? { activa: false } : {}),
+      usuariosCompletaron: arrayUnion(usuarioSesionId)
+    });
 
     alert(`🎉 ¡Misión Secundaria Superada!\n\n🏆 +${gananciaPrestigio} Prestigio\n🔖 +${gananciaMarcapaginas} Marcapáginas${msgBotin}${msgHuellas}`);
 
-   await asegurarHiloTaberna(usuarioSesionId, datosLibro, 'misiones');
-   
+    await asegurarHiloTaberna(usuarioSesionId, datosLibro, "misiones");
     await cargarMisionesSecundariasGlobales();
-
   } catch (error) {
     console.error("Error al completar la misión secundaria:", error);
     alert("Ocurrió un error al registrar la misión.");
-    if (elementoBoton) elementoBoton.disabled = false;
   } finally {
     ejecucionEnProceso = false;
+    if (elementoBoton) {
+      elementoBoton.disabled = false;
+      elementoBoton.textContent = elementoBoton.dataset.textoOriginal || "✨ Marcar como Leído";
+    }
   }
-  
 }
 
 // ------------------------------------------------------------------
@@ -574,7 +587,6 @@ async function aceptarReto(retoId) {
   }
 }
 
-// Completar Reto Principal (Invocando el motor del Maestro del Calabozo a través de completarRetoGremio)
 async function terminarReto(retoId, puntos, elementoBoton = null) {
   if (ejecucionEnProceso) return;
   ejecucionEnProceso = true;
@@ -588,13 +600,13 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
   try {
     const retoRef = doc(db, "retos", retoId);
     const retoSnap = await getDoc(retoRef);
-    
+
     let datosReto = {
       id: retoId,
       titulo: "Misión del Gremio",
       autor: "Desconocido",
-      portadaUrl: "https://via.placeholder.com/150x220?text=Sin+Portada",
-      paginas: puntos || 0,
+      portadaUrl: DEFAULT_COVER_URL,
+      paginas: Number(puntos) || 0,
       genero: "Fantasía"
     };
 
@@ -604,45 +616,34 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
         id: retoId,
         titulo: data.titulo || data.libro || "Misión del Gremio",
         autor: data.autor || "Desconocido",
-        portadaUrl: data.portadaUrl || data.portada || "https://via.placeholder.com/150x220?text=Sin+Portada",
-        paginas: Number(data.paginas) || puntos || 0,
+        portadaUrl: data.portadaUrl || data.portada || DEFAULT_COVER_URL,
+        paginas: Number(data.paginas) || Number(puntos) || 0,
         genero: data.genero || "Fantasía"
       };
     }
 
-
-
-    // 🛡️ Forzar un ID único y limpio que evite duplicados
     datosReto.id = generarIdUnicoLibro(datosReto.titulo, retoId);
 
     const paginas = datosReto.paginas;
     const genero = datosReto.genero;
-
     const gananciaXP = paginas + Math.floor(Math.random() * (paginas + 1));
-    const gananciaPrestigio = paginas + Math.floor(Math.random() * (paginas + 1));
-    const gananciaMarcapaginas = Math.floor(Math.random() * (paginas || 1)) + 1;
 
-    // 1. Otorgar XP, Prestigio y Contadores en Firestore
+    // 1. Marcar reto completado y otorgar XP en Firestore (prestigio, marcapáginas, libros y páginas los gestiona completarRetoGremio)
     const userRef = doc(db, "aventureros", usuarioSesionId);
-    await updateDoc(userRef, { 
+    await updateDoc(userRef, {
       retosCompletados: arrayUnion(retoId),
-      xp: increment(gananciaXP),
-      prestigio: increment(gananciaPrestigio),
-      marcapaginas: increment(gananciaMarcapaginas),
-      paginasLeidas: increment(paginas),
-      librosCompletados: increment(1)
+      xp: increment(gananciaXP)
     });
 
-    // 🎲 2. Tirada estocástica de Rasgo / Cicatriz
+    // 2. Tirada estocástica de Rasgo / Cicatriz
     const resRecompensa = await procesarRecompensaLectura(usuarioSesionId, genero, paginas);
 
-    // 3. Registrar en Biblioteca, Estantería, Atlas y DISPARAR EL ENFRENTAMIENTO FINAL
-    await completarRetoGremio(usuarioSesionId, datosReto);
+    // 3. Registrar en Biblioteca, Estantería, Atlas y disparar el enfrentamiento final
+    const resReto = await completarRetoGremio(usuarioSesionId, datosReto);
 
-  // 4. Formatear mensaje de huellas para la alerta
     let msgHuellas = "";
-    if (resRecompensa && resRecompensa.recompensas) {
-      resRecompensa.recompensas.forEach(r => {
+    if (resRecompensa && Array.isArray(resRecompensa.recompensas)) {
+      resRecompensa.recompensas.forEach((r) => {
         if (r.tipo === "rasgos") {
           msgHuellas += `\n✨ Rasgo Obtenido: ${r.item.nombre}`;
         } else {
@@ -651,13 +652,13 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
       });
     }
 
-    alert(`🎉 ¡Misión Cumplida y Desafío Superado!\n\n✨ +${gananciaXP} XP\n🏆 +${gananciaPrestigio} Prestigio\n🔖 +${gananciaMarcapaginas} Marcapáginas${msgHuellas}`);
+    const prestigioTexto = resReto?.prestigioGanado ? `\n🏆 +${resReto.prestigioGanado} Prestigio` : "";
+    const marcapaginasTexto = resReto?.marcapaginasGanados ? `\n🔖 +${resReto.marcapaginasGanados} Marcapáginas` : "";
 
-   // 🍺 5. ASEGURAR HILO EN LA TABERNA (Usando 'datosReto' y 'usuarioSesionId' correctamente)
-    await asegurarHiloTaberna(usuarioSesionId, datosReto, 'retos');
+    alert(`🎉 ¡Misión Cumplida y Desafío Superado!\n\n✨ +${gananciaXP} XP${prestigioTexto}${marcapaginasTexto}${msgHuellas}`);
 
+    await asegurarHiloTaberna(usuarioSesionId, datosReto, "retos");
     await cargarYRenderizarRetos();
-
   } catch (error) {
     console.error("Error al marcar la misión como completada:", error);
     alert("Ocurrió un error al completar la misión. Inténtalo de nuevo.");
