@@ -1,16 +1,13 @@
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { 
-  getFirestore, 
-  doc, 
-  getDoc, 
-  setDoc, 
+import {
+  getFirestore,
+  doc,
+  getDoc,
   collection,
   addDoc,
-  serverTimestamp 
+  serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
-
-// 🔑 BANCO DE HUELLAS CENTRALIZADO
 import { BANCO_HUELLAS } from "./rasgosData.js";
 
 const auth = getAuth(app);
@@ -36,19 +33,39 @@ let listaRasgos = [];
 let listaCicatrices = [];
 let mapaGenerosGlobal = {};
 
-// 1. Verificación de sesión de usuario normal (Cualquier aventurero puede crear misiones secundarias)
+function normalizarClave(texto = "") {
+  return String(texto)
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function crearSlugLibro(titulo = "", autor = "") {
+  const base = `${titulo}-${autor}`.trim();
+  return normalizarClave(base)
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-") || "mision-libro";
+}
+
+function mostrarEstado(texto, color = "#f3e5ab") {
+  if (!mensajeEstado) return;
+  mensajeEstado.textContent = texto;
+  mensajeEstado.style.color = color;
+}
+
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     alert("Debes iniciar sesión para colgar un contrato en el tablón.");
     window.location.href = "index.html";
     return;
   }
-  // Autocompletar proponente si existe su perfil
+
   try {
     const userDoc = await getDoc(doc(db, "aventureros", user.uid));
     if (userDoc.exists() && userDoc.data().nombre) {
       const inputProp = document.getElementById("proponente");
-      if (inputProp) inputProp.value = userDoc.data().nombre;
+      if (inputProp && !inputProp.value) inputProp.value = userDoc.data().nombre;
     }
   } catch (e) {
     console.error("Error cargando nombre de usuario:", e);
@@ -57,43 +74,41 @@ onAuthStateChanged(auth, async (user) => {
   await inicializarSelectorGeneros();
 });
 
-// 2. Previsualización de imagen local
 if (inputPortadaFile) {
   inputPortadaFile.addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      if (previewPortada) previewPortada.style.display = "none";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      if (previewPortada) {
         previewPortada.src = event.target.result;
         previewPortada.style.display = "block";
-        if (inputPortadaGB) inputPortadaGB.value = "";
-      };
-      reader.readAsDataURL(file);
-    } else {
-      previewPortada.style.display = "none";
-    }
+      }
+      if (inputPortadaGB) inputPortadaGB.value = "";
+    };
+    reader.readAsDataURL(file);
   });
 }
 
-// 3. Gestión de Géneros (Idéntica al admin)
 async function obtenerGenerosGuardados() {
   try {
     const docRef = doc(db, "configuracion", "generos");
     const snap = await getDoc(docRef);
     if (snap.exists() && snap.data().mapaGeneros) {
       return snap.data().mapaGeneros;
-    } else {
-      return {
-        fantasia: { nombre: "Fantasía", padre: "fantasia" },
-        terror: { nombre: "Terror", padre: "terror" },
-        ciencia_ficcion: { nombre: "Ciencia Ficción", padre: "ciencia_ficcion" },
-        romance: { nombre: "Romance", padre: "romance" }
-      };
     }
   } catch (error) {
     console.error("Error al cargar géneros:", error);
-    return {};
   }
+  return {
+    fantasia: { nombre: "Fantasía", padre: "fantasia" },
+    terror: { nombre: "Terror", padre: "terror" },
+    ciencia_ficcion: { nombre: "Ciencia Ficción", padre: "ciencia_ficcion" },
+    romance: { nombre: "Romance", padre: "romance" }
+  };
 }
 
 async function inicializarSelectorGeneros() {
@@ -106,7 +121,7 @@ async function inicializarSelectorGeneros() {
   mapaGenerosGlobal = await obtenerGenerosGuardados();
 
   selectDisponibles.innerHTML = '<option value="">-- Selecciona un género existente --</option>';
-  Object.keys(mapaGenerosGlobal).forEach(key => {
+  Object.keys(mapaGenerosGlobal).forEach((key) => {
     const gen = mapaGenerosGlobal[key];
     const opt = document.createElement("option");
     opt.value = key;
@@ -125,16 +140,16 @@ async function inicializarSelectorGeneros() {
   if (btnAgregarGenero) {
     btnAgregarGenero.onclick = (e) => {
       e.preventDefault();
-      const nombreNuevo = inputNuevoGenero.value.trim();
+      const nombreNuevo = inputNuevoGenero?.value.trim() || "";
       const idPadre = selectPadre ? selectPadre.value : "";
       if (!nombreNuevo || !idPadre) {
         alert("Escribe el nombre y selecciona una Categoría Padre.");
         return;
       }
-      const idKey = nombreNuevo.toLowerCase().replace(/\s+/g, "_");
+      const idKey = normalizarClave(nombreNuevo).replace(/\s+/g, "_");
       mapaGenerosGlobal[idKey] = { nombre: nombreNuevo, padre: idPadre };
       agregarGeneroASeleccion(idKey);
-      inputNuevoGenero.value = "";
+      if (inputNuevoGenero) inputNuevoGenero.value = "";
     };
   }
 }
@@ -149,7 +164,8 @@ function renderizarTagsGeneros() {
   const contenedorTags = document.getElementById("generos-tags-contenedor");
   if (!contenedorTags) return;
   contenedorTags.innerHTML = "";
-  generosSeleccionados.forEach(key => {
+
+  generosSeleccionados.forEach((key) => {
     const info = mapaGenerosGlobal[key] || { nombre: key, padre: key };
     const tag = document.createElement("span");
     tag.className = "tag";
@@ -163,32 +179,77 @@ function renderizarTagsGeneros() {
   });
 }
 
+function mergeHuellaSinDuplicar(destino, huella) {
+  const clave = normalizarClave(huella.id || huella.nombre || "");
+  if (!clave) return;
+  const existe = destino.some(
+    (item) => normalizarClave(item.id || item.nombre || "") === clave
+  );
+  if (!existe) destino.push(huella);
+}
+
 function actualizarHuellasPorGeneros() {
   listaRasgos = [];
   listaCicatrices = [];
-  generosSeleccionados.forEach(key => {
+
+  generosSeleccionados.forEach((key) => {
     const info = mapaGenerosGlobal[key];
-    const keyPadre = info ? info.padre : key;
-    const huellas = BANCO_HUELLAS[key] || BANCO_HUELLAS[keyPadre] || BANCO_HUELLAS[key.toLowerCase()];
-    if (huellas) {
-      if (Array.isArray(huellas.rasgos)) {
-        huellas.rasgos.forEach(r => {
-          const nombre = typeof r === "object" ? (r.nombre || r.titulo || "") : r;
-          if (nombre && !listaRasgos.includes(nombre)) listaRasgos.push(nombre);
-        });
-      }
-      if (Array.isArray(huellas.cicatrices)) {
-        huellas.cicatrices.forEach(c => {
-          const nombre = typeof c === "object" ? (c.nombre || c.titulo || "") : c;
-          if (nombre && !listaCicatrices.includes(nombre)) listaCicatrices.push(nombre);
-        });
-      }
+    const keyPadre = info?.padre;
+    const huellas =
+      BANCO_HUELLAS[key] ||
+      (keyPadre ? BANCO_HUELLAS[keyPadre] : null) ||
+      BANCO_HUELLAS[normalizarClave(key)];
+
+    if (!huellas) return;
+
+    if (Array.isArray(huellas.rasgos)) {
+      huellas.rasgos.forEach((r) => {
+        if (typeof r === "object" && r !== null) {
+          mergeHuellaSinDuplicar(listaRasgos, {
+            id: r.id,
+            nombre: r.nombre || r.titulo || r.id,
+            icono: r.icono || "✨",
+            modificadores: r.modificadores || {},
+            personalizada: false
+          });
+        } else if (r) {
+          mergeHuellaSinDuplicar(listaRasgos, {
+            id: normalizarClave(r),
+            nombre: String(r),
+            icono: "✨",
+            modificadores: {},
+            personalizada: false
+          });
+        }
+      });
+    }
+
+    if (Array.isArray(huellas.cicatrices)) {
+      huellas.cicatrices.forEach((c) => {
+        if (typeof c === "object" && c !== null) {
+          mergeHuellaSinDuplicar(listaCicatrices, {
+            id: c.id,
+            nombre: c.nombre || c.titulo || c.id,
+            icono: c.icono || "👁️",
+            modificadores: c.modificadores || {},
+            personalizada: false
+          });
+        } else if (c) {
+          mergeHuellaSinDuplicar(listaCicatrices, {
+            id: normalizarClave(c),
+            nombre: String(c),
+            icono: "👁️",
+            modificadores: {},
+            personalizada: false
+          });
+        }
+      });
     }
   });
+
   renderizarTagsHuellas();
 }
 
-// 4. Buscador Google Books
 if (btnBuscarGB) {
   btnBuscarGB.addEventListener("click", (e) => {
     e.preventDefault();
@@ -197,36 +258,51 @@ if (btnBuscarGB) {
 }
 
 async function buscarEnGoogleBooks() {
-  const query = inputBuscarGB.value.trim();
-  if (!query) return;
+  const query = inputBuscarGB?.value.trim() || "";
+  if (!query || !divResultadosGB) return;
+
   divResultadosGB.style.display = "block";
   divResultadosGB.innerHTML = "<div class='item-resultado'>⏳ Buscando...</div>";
 
   try {
-    const res = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5&key=${GOOGLE_BOOKS_API_KEY}`);
+    const res = await fetch(
+      `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(query)}&maxResults=5&key=${GOOGLE_BOOKS_API_KEY}`
+    );
     const data = await res.json();
-    if (!data.items) {
+    if (!data.items || data.items.length === 0) {
       divResultadosGB.innerHTML = "<div class='item-resultado'>No se encontraron tomos.</div>";
       return;
     }
+
     divResultadosGB.innerHTML = "";
-    data.items.forEach(item => {
-      const info = item.volumeInfo;
-      const autores = info.authors ? info.authors.join(", ") : "Desconocido";
+    data.items.forEach((item) => {
+      const info = item.volumeInfo || {};
+      const autores = Array.isArray(info.authors) ? info.authors.join(", ") : "Desconocido";
       const img = info.imageLinks?.thumbnail?.replace("http://", "https://") || "";
       const div = document.createElement("div");
       div.className = "item-resultado";
-      div.innerHTML = `${img ? `<img src="${img}" style="width:35px;height:50px;object-fit:cover;">` : ""}` +
-                      `<div><strong>${info.title}</strong><br><small>${autores}</small></div>`;
+      div.innerHTML =
+        `${img ? `<img src="${img}" style="width:35px;height:50px;object-fit:cover;">` : ""}` +
+        `<div><strong>${info.title || "Sin título"}</strong><br><small>${autores}</small></div>`;
+
       div.onclick = () => {
-        document.getElementById("titulo").value = info.title || "";
-        document.getElementById("autor").value = autores;
-        document.getElementById("paginas").value = info.pageCount || 100;
-        if (info.description) document.getElementById("descripcion").value = info.description.slice(0, 300) + "...";
+        const elTitulo = document.getElementById("titulo");
+        const elAutor = document.getElementById("autor");
+        const elPaginas = document.getElementById("paginas");
+        const elDesc = document.getElementById("descripcion");
+
+        if (elTitulo) elTitulo.value = info.title || "";
+        if (elAutor) elAutor.value = autores;
+        if (elPaginas) elPaginas.value = info.pageCount || 100;
+        if (info.description && elDesc) {
+          elDesc.value = `${info.description.slice(0, 300)}...`;
+        }
         if (img) {
-          inputPortadaGB.value = img;
-          previewPortada.src = img;
-          previewPortada.style.display = "block";
+          if (inputPortadaGB) inputPortadaGB.value = img;
+          if (previewPortada) {
+            previewPortada.src = img;
+            previewPortada.style.display = "block";
+          }
         }
         divResultadosGB.style.display = "none";
       };
@@ -237,17 +313,26 @@ async function buscarEnGoogleBooks() {
   }
 }
 
-// 5. Rasgos personalizados
 const btnAddHuella = document.getElementById("btn-add-huella");
 if (btnAddHuella) {
   btnAddHuella.addEventListener("click", () => {
     const input = document.getElementById("nuevo-rasgo-input");
-    const tipo = document.getElementById("tipo-huella-select").value;
-    const texto = input.value.trim();
+    const tipo = document.getElementById("tipo-huella-select")?.value || "rasgo";
+    const texto = input?.value.trim() || "";
     if (!texto) return;
-    if (tipo === "rasgo") listaRasgos.push(texto);
-    else listaCicatrices.push(texto);
-    input.value = "";
+
+    const nuevaHuella = {
+      id: `custom_${normalizarClave(texto).replace(/\s+/g, "_")}`,
+      nombre: texto,
+      icono: tipo === "rasgo" ? "✨" : "👁️",
+      modificadores: {},
+      personalizada: true
+    };
+
+    if (tipo === "rasgo") mergeHuellaSinDuplicar(listaRasgos, nuevaHuella);
+    else mergeHuellaSinDuplicar(listaCicatrices, nuevaHuella);
+
+    if (input) input.value = "";
     renderizarTagsHuellas();
   });
 }
@@ -255,12 +340,28 @@ if (btnAddHuella) {
 function renderizarTagsHuellas() {
   const contR = document.getElementById("container-rasgos");
   const contC = document.getElementById("container-cicatrices");
-  if (contR) contR.innerHTML = listaRasgos.map((r, i) => `<span class="tag">✨ ${r} <span onclick="window.delH('rasgo',${i})">&times;</span></span>`).join("");
-  if (contC) contC.innerHTML = listaCicatrices.map((c, i) => `<span class="tag" style="background:#5a1a1a;">👁️ ${c} <span onclick="window.delH('cicatriz',${i})">&times;</span></span>`).join("");
+
+  if (contR) {
+    contR.innerHTML = listaRasgos
+      .map(
+        (r, i) =>
+          `<span class="tag">${r.icono || "✨"} ${r.nombre} <span onclick="window.delH('rasgo',${i})">&times;</span></span>`
+      )
+      .join("");
+  }
+
+  if (contC) {
+    contC.innerHTML = listaCicatrices
+      .map(
+        (c, i) =>
+          `<span class="tag" style="background:#5a1a1a;">${c.icono || "👁️"} ${c.nombre} <span onclick="window.delH('cicatriz',${i})">&times;</span></span>`
+      )
+      .join("");
+  }
 }
 
 window.delH = (tipo, idx) => {
-  if (tipo === 'rasgo') listaRasgos.splice(idx, 1);
+  if (tipo === "rasgo") listaRasgos.splice(idx, 1);
   else listaCicatrices.splice(idx, 1);
   renderizarTagsHuellas();
 };
@@ -269,76 +370,89 @@ async function subirCloudinary(file) {
   const fd = new FormData();
   fd.append("file", file);
   fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, { method: "POST", body: fd });
+  const res = await fetch(
+    `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`,
+    { method: "POST", body: fd }
+  );
   if (!res.ok) throw new Error("Fallo Cloudinary");
   const data = await res.json();
   return data.secure_url;
 }
 
-// 6. Publicar en el Tablón de Misiones Secundarias (Cero XP)
 if (form) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const user = auth.currentUser;
     if (!user) return;
 
-    const titulo = document.getElementById("titulo").value.trim();
-    const autor = document.getElementById("autor").value.trim();
-    const paginas = Number(document.getElementById("paginas").value) || 0;
-    const proponente = document.getElementById("proponente").value.trim();
-    const descripcion = document.getElementById("descripcion").value.trim();
-    const file = inputPortadaFile?.files[0];
+    const titulo = document.getElementById("titulo")?.value.trim() || "";
+    const autor = document.getElementById("autor")?.value.trim() || "Desconocido";
+    const paginas = Number(document.getElementById("paginas")?.value) || 0;
+    const proponente = document.getElementById("proponente")?.value.trim() || "Aventurero";
+    const descripcion = document.getElementById("descripcion")?.value.trim() || "";
+    const file = inputPortadaFile?.files?.[0];
     const urlGB = inputPortadaGB?.value || "";
 
+    if (!titulo) {
+      mostrarEstado("⚠️ Indica el título del libro para la misión.", "#ff6b6b");
+      return;
+    }
+
     if (generosSeleccionados.size === 0) {
-      mensajeEstado.innerText = "⚠️ Selecciona al menos un género.";
-      mensajeEstado.style.color = "red";
+      mostrarEstado("⚠️ Selecciona al menos un género.", "#ff6b6b");
       return;
     }
 
     try {
-      btnSubmit.disabled = true;
-      btnSubmit.innerText = "⏳ Procesando portada...";
+      if (btnSubmit) {
+        btnSubmit.disabled = true;
+        btnSubmit.innerText = "⏳ Procesando portada...";
+      }
+
       let portadaFinal = PORTADA_DEFAULT;
       if (file) portadaFinal = await subirCloudinary(file);
       else if (urlGB) portadaFinal = urlGB;
 
-      btnSubmit.innerText = "⏳ Clavando contrato en el tablón...";
+      if (btnSubmit) btnSubmit.innerText = "⏳ Clavando contrato en el tablón...";
 
-      // Estructura limpia para el Tablón de Misiones Secundarias (The Witcher Style)
+      const generosArr = Array.from(generosSeleccionados);
+      const libroId = crearSlugLibro(titulo, autor);
+
       const nuevaMisionSecundaria = {
+        tipoMision: "secundaria",
+        libroId,
         titulo,
+        libro: titulo,
         autor,
         paginas,
         proponente,
         descripcion,
-        generos: Array.from(generosSeleccionados),
-        genero: Array.from(generosSeleccionados)[0] || "General",
+        generos: generosArr,
+        genero: generosArr[0] || "General",
         portadaUrl: portadaFinal,
         rasgosOtorga: listaRasgos,
         cicatricesOtorga: listaCicatrices,
         creadorId: user.uid,
-        usuariosAceptaron: [user.uid], // El creador la acepta de entrada
-        usuariosCompletaron: [],      // Nadie la ha terminado aún
+        usuariosAceptaron: [user.uid],
+        usuariosCompletaron: [],
         activa: true,
         fechaCreacion: serverTimestamp()
       };
 
       await addDoc(collection(db, "misionesSecundarias"), nuevaMisionSecundaria);
 
-      mensajeEstado.innerText = "✅ ¡Contrato clavado con éxito en el tablón!";
-      mensajeEstado.style.color = "#4CAF50";
+      mostrarEstado("✅ ¡Contrato clavado en el tablón de misiones secundarias!", "#4CAF50");
 
       setTimeout(() => {
-        window.location.href = "perfil.html"; // O a tu página de perfil/tablón
-      }, 1500);
-
+        window.location.href = "perfil.html";
+      }, 1200);
     } catch (err) {
       console.error("Error al publicar misión secundaria:", err);
-      mensajeEstado.innerText = "❌ Error al guardar en el tablón.";
-      mensajeEstado.style.color = "red";
-      btnSubmit.disabled = false;
-      btnSubmit.innerText = "📌 Clavar Pergamino en el Tablón";
+      mostrarEstado("❌ Error al guardar en el tablón.", "#ff6b6b");
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+        btnSubmit.innerText = "📌 Clavar Pergamino en el Tablón";
+      }
     }
   });
 }
