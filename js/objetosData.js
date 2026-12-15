@@ -115,7 +115,7 @@ export const BANCO_SEGUIDORES = [
     icono: "🦉"
   },
   {
-    nombre: "Ignis, el Pequeño Gárgola de Estantería",
+    nombre: "Ignis, el Pequeño diablillo de la Biblioteca",
     frase: "¡Ji, ji! El lomo de este libro crujía deliciosamente al cerrarse.",
     icono: "🗿"
   },

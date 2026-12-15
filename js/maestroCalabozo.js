@@ -1,29 +1,32 @@
-// js/maestroCalabozo.js
 import { BANCO_OBJETOS_MAGICOS, BANCO_SEGUIDORES } from "./objetosData.js";
 
-const GEMINI_API_KEY = "";
+function barajarOpciones(opciones = []) {
+  const copia = [...opciones];
+  for (let i = copia.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copia[i], copia[j]] = [copia[j], copia[i]];
+  }
+  return copia;
+}
 
 export async function generarEnfrentamientoFinal(tituloLibro, autorLibro, generoLibro) {
   // 1. Decidir aleatoriamente si el encuentro es un "combate" contra un Final Boss o un "acertijo"
   const tipoEncuentroAleatorio = Math.random() < 0.5 ? "combate" : "acertijo";
 
-  // 2. Generar la estructura del encuentro (por IA si hay clave, o local variado por defecto)
-  let encuentro = await obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, tipoEncuentroAleatorio);
+  // 2. Generar la estructura del encuentro (por el Worker o por respaldo local)
+  const encuentro = await obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, tipoEncuentroAleatorio);
 
   // 3. 🎲 TRAMO DE PROBABILIDADES DE BOTÍN (LOOT TABLE)
   const tiradaBotin = Math.random() * 100;
   let objetoRecompensa = null;
 
   if (tiradaBotin < 5) {
-    // 🌟 5% Probabilidad: Objeto Legendario
     const legendarios = BANCO_OBJETOS_MAGICOS.filter(o => o.rareza === "Legendaria");
     objetoRecompensa = legendarios[Math.floor(Math.random() * legendarios.length)] || null;
   } else if (tiradaBotin < 20) {
-    // ✨ 15% Probabilidad: Objeto Raro
     const raros = BANCO_OBJETOS_MAGICOS.filter(o => o.rareza === "Rara");
     objetoRecompensa = raros[Math.floor(Math.random() * raros.length)] || null;
   } else if (tiradaBotin < 50) {
-    // 📦 30% Probabilidad: Objeto Común
     const comunes = BANCO_OBJETOS_MAGICOS.filter(o => o.rareza === "Común");
     objetoRecompensa = comunes[Math.floor(Math.random() * comunes.length)] || null;
   }
@@ -42,26 +45,33 @@ export async function generarEnfrentamientoFinal(tituloLibro, autorLibro, genero
 
   return {
     ...encuentro,
+    opciones: barajarOpciones(encuentro.opciones || []),
     recompensaObjeto: objetoRecompensa,
     seguidorDesbloqueado: seguidorRecompensa
   };
 }
 
 async function obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, tipoDeseado) {
+  const posicionSugerida = Math.floor(Math.random() * 3) + 1;
+
   const prompt = `
     Actúa como un maestro del calabozo oscuro de rol medieval.
-    El aventurero acaba de terminar de leer el libro "${tituloLibro}" de "${autorLibro}" (género: ${generoLibro}).
-    El tipo de desafío que debes generar es de tipo: "${tipoDeseado}" (si es "combate", debe ser un enfrentamiento directo a espada/magia contra el villano principal o amenaza de este libro exacto; si es "acertijo", una prueba mental contra su esencia).
+    El aventurero está explorando el universo de "${tituloLibro}" de "${autorLibro}" (género: ${generoLibro}).
+    Genera un desafío atmosférico y épico de tipo: "${tipoDeseado}" (si es "combate", un enfrentamiento o amenaza simbólica fiel a la ambientación y el tono de la obra; si es "acertijo", una prueba de ingenio o dilema temático).
+
+    REGLA ESTRICTA ANTI-SPOILERS: NO reveles finales, giros argumentales, plot twists, traiciones, muertes de personajes ni el desenlace de la trama. No menciones el final de la historia ni des detalles argumentales que arruinen la lectura.
+
+    REGLA DE VARIACIÓN DE OPCIONES: Deben existir exactamente 3 opciones y SOLO UNA debe tener "esCorrecta": true. Para este encuentro, coloca la opción correcta en la posición ${posicionSugerida} de las 3 (1 = primera, 2 = segunda, 3 = tercera). Haz que las 2 opciones incorrectas sean verosímiles y tengan consecuencias creíbles.
 
     Devuelve ÚNICAMENTE un objeto JSON válido (sin formato markdown) con esta estructura exacta:
     {
       "tipo": "${tipoDeseado}",
       "tituloEncuentro": "Título épico",
-      "narracion": "Descripción de 2 o 3 frases muy atmosféricas donde el enemigo o la prueba se manifiesta ante el lector.",
+      "narracion": "Descripción de 2 o 3 frases muy atmosféricas donde el desafío se manifiesta ante el lector sin revelar trama ni finales.",
       "opciones": [
-        {"texto": "Acción táctica o respuesta 1", "esCorrecta": false, "resultado": "Consecuencia de fallar."},
-        {"texto": "Acción táctica o respuesta 2", "esCorrecta": true, "resultado": "Victoria magistral."},
-        {"texto": "Acción táctica o respuesta 3", "esCorrecta": false, "resultado": "Consecuencia de fallar."}
+        {"texto": "Opción 1", "esCorrecta": false, "resultado": "Consecuencia de esta elección."},
+        {"texto": "Opción 2", "esCorrecta": false, "resultado": "Consecuencia de esta elección."},
+        {"texto": "Opción 3", "esCorrecta": false, "resultado": "Consecuencia de esta elección."}
       ]
     }
   `;
@@ -76,207 +86,210 @@ async function obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, 
     if (!response.ok) throw new Error(`Error HTTP del Worker: ${response.status}`);
 
     const data = await response.json();
-    // Si el Worker ya devuelve el objeto del encuentro directamente:
     if (data?.tituloEncuentro && Array.isArray(data?.opciones)) {
       return data;
     }
-    // Si el Worker devuelve la respuesta cruda de Gemini:
+
     const texto = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.texto || "";
-    const jsonLimpiado = texto.replace(/```json/gi, "").replace(/```/g, "").trim();
-    return JSON.parse(jsonLimpiado);
+    const inicio = texto.indexOf("{");
+    const fin = texto.lastIndexOf("}");
+    if (inicio === -1 || fin === -1) {
+      throw new Error("Respuesta sin objeto JSON válido");
+    }
+
+    return JSON.parse(texto.slice(inicio, fin + 1));
   } catch (error) {
     console.warn("Aviso: Fallo al consultar el Worker. Usando generador local:", error);
     return generarEncuentroLocalVariado(tituloLibro, autorLibro, tipoDeseado);
   }
 }
 
-// 🛡️ BANCO MASIVO LOCAL DE 10 COMBATES Y 10 ACERTIJOS ÚNICOS
+// 🛡️ BANCO LOCAL DE 10 COMBATES Y 10 ACERTIJOS SIN SPOILERS
 function generarEncuentroLocalVariado(tituloLibro, autorLibro, tipo) {
   if (tipo === "combate") {
     const combates = [
       {
         tituloEncuentro: `⚔️ Duelo contra el Titán de "${tituloLibro}"`,
-        narracion: `Al cerrar la última página, el suelo tiembla. Las páginas del tomo cobran vida formando la silueta imponente del antagonista concebido por ${autorLibro}, dispuesto a aplastarte.`,
+        narracion: `Al cerrar el capítulo, el suelo vibra y las páginas cobran forma como un guardián colosal inspirado en la atmósfera de ${autorLibro}, dispuesto a poner a prueba tu temple.`,
         opciones: [
-          { texto: "Lanzarte a un choque de fuerza bruta.", esCorrecta: false, "resultado": "El titán te arrolla con su peso descomunal. ¡Tu guardia cede!" },
-          { texto: "Esquivar su embestida y golpear su punto ciego.", esCorrecta: true, "resultado": "Deslizándote con agilidad, abres una brecha en su armadura y colapsa." },
-          { texto: "Gritar un desafío mientras retrocedes.", esCorrecta: false, "resultado": "Tu valentía no frena su mazo; sales despedido contra los muros." }
+          { texto: "Lanzarte a un choque de fuerza bruta.", esCorrecta: false, resultado: "El titán te arrolla con su peso descomunal. ¡Tu guardia cede!" },
+          { texto: "Esquivar su embestida y golpear su punto ciego.", esCorrecta: true, resultado: "Deslizándote con agilidad, abres una brecha en su guardia y el coloso retrocede." },
+          { texto: "Gritar un desafío mientras retrocedes.", esCorrecta: false, resultado: "Tu voz no frena su golpe; sales despedido contra los muros." }
         ]
       },
       {
         tituloEncuentro: `🩸 Emboscada de las Sombras en "${tituloLibro}"`,
-        narracion: `La tinta de la historia se desborda del lomo, materializando asesinos y espectros enviados por el villano principal de ${autorLibro} para robarte el conocimiento adquirido.`,
+        narracion: `La tinta se espesa en las paredes y sombras afiladas nacidas del tono sombrío de ${autorLibro} te rodean en la penumbra del calabozo.`,
         opciones: [
-          { texto: "Apagar la luz y enfrentarte a ciegas.", esCorrecta: false, "resultado": "Las sombras te rodean en la oscuridad y te desarman." },
-          { texto: "Usar el brillo de tu marca de lector para disipar la oscuridad.", esCorrecta: true, "resultado": "El resplandor incinera a los espectros, disolviéndolos en polvo estelar." },
-          { texto: "Tratar de negociar con los sicarios oscuros.", esCorrecta: false, "resultado": "No conocen la piedad; te dejan aturdido en el suelo." }
+          { texto: "Apagar la luz y enfrentarte a ciegas.", esCorrecta: false, resultado: "Las sombras te rodean en la oscuridad y te desarman." },
+          { texto: "Usar el brillo de tu marca de lector para disipar la oscuridad.", esCorrecta: true, resultado: "El resplandor dispersa a las sombras en chispas de tinta." },
+          { texto: "Tratar de negociar con las sombras.", esCorrecta: false, resultado: "No responden a palabras; te dejan aturdido en el suelo." }
         ]
       },
       {
-        tituloEncuentro: `⚡ Juicio del Archienemigo de "${tituloLibro}"`,
-        narracion: `El archivillano de ${autorLibro} materializa su presencia ante ti, bloqueando el acceso al siguiente estrato del Gremio con una barrera de energía letal.`,
+        tituloEncuentro: `⚡ Barrera Arcana de "${tituloLibro}"`,
+        narracion: `Un muro de energía crepitante inspirado en el universo de ${autorLibro} bloquea el paso al siguiente tramo del calabozo.`,
         opciones: [
-          { texto: "Atacar la barrera frontalmente con desesperación.", esCorrecta: false, "resultado": "El rebote de la energía arcana te fulmina y te hace retroceder." },
-          { texto: "Desestabilizar su fuente de poder usando los giros argumentales leídos.", esCorrecta: true, "resultado": "La lógica de la trama destruye su escudo, dejándole a tu merced." },
-          { texto: "Intentar rodear la zona por un risco invisible.", esCorrecta: false, "resultado": " caes por un precipicio ilusorio antes de tocar tierra." }
+          { texto: "Atacar la barrera frontalmente con desesperación.", esCorrecta: false, resultado: "El rebote de la energía te sacude y te hace retroceder." },
+          { texto: "Observar el ritmo del pulso arcano y cruzar en el instante de calma.", esCorrecta: true, resultado: "Sincronizas tu avance con el pulso y atraviesas el umbral sin daño." },
+          { texto: "Intentar rodear la zona por un risco invisible.", esCorrecta: false, resultado: "Tropiezas en el borde inestable y pierdes el equilibrio." }
         ]
       },
       {
-        tituloEncuentro: `🌪️ La Furia del Caos en "${tituloLibro}"`,
-        narracion: `Una tormenta de páginas rasgadas y ceniza mágica convocada por el clímax de ${autorLibro} amenaza con desintegrar tus recuerdos de la lectura.`,
+        tituloEncuentro: `🌪️ La Furia del Torbellino en "${tituloLibro}"`,
+        narracion: `Un remolino de hojas y ceniza convocado por la tensión atmosférica de ${autorLibro} amenaza con desorientarte en medio de la sala.`,
         opciones: [
-          { texto: "Intentar atrapar las páginas voladoras con las manos.", esCorrecta: false, "resultado": "Te cortas con los bordes de papel afilado mientras el caos te vence." },
-          { texto: "Anclar tu mente recitando el clímax y desenlace de la obra.", esCorrecta: true, "resultado": "Tu orden mental calma la tormenta, convirtiendo el torbellino en una suave brisa." },
-          { texto: "Cerrar los ojos y aguantar el temporal.", esCorrecta: false, "resultado": "El huracán te arrastra y te deja exhausto." }
+          { texto: "Intentar atrapar las hojas voladoras con las manos.", esCorrecta: false, resultado: "Los bordes afilados te arañan mientras el remolino te vence." },
+          { texto: "Anclar tu mente en el tono y la atmósfera de la obra.", esCorrecta: true, resultado: "Tu serenidad ordena el impulso y el viento se aquieta." },
+          { texto: "Cerrar los ojos y aguantar el temporal.", esCorrecta: false, resultado: "El torbellino te arrastra y te deja exhausto." }
         ]
       },
       {
-        tituloEncuentro: `🛡️ Duelo de Aceros contra el Campeón de "${tituloLibro}"`,
-        narracion: `Un caballero acorazado invocado por la peor tragedia de ${autorLibro} desenvaina una espada humeante de odio y te desafía a duelo singular.`,
+        tituloEncuentro: `🛡️ Duelo de Aceros en "${tituloLibro}"`,
+        narracion: `Un centinela acorazado que encarna el rigor del mundo de ${autorLibro} desenvaina su hoja y te exige demostrar pericia.`,
         opciones: [
-          { texto: "Bloquear su golpe con fuerza bruta.", esCorrecta: false, "resultado": "Su hoja atraviesa tu defensa con facilidad pasmosa." },
-          { texto: "Desviar su estocada aprovechando su propia inercia y contraatacar.", esCorrecta: true, "resultado": "Tu espada encuentra la junta de su armadura, derribándolo con honor." },
-          { texto: "Rogar clemencia invocando las reglas del Gremio.", esCorrecta: false, "resultado": "El campeón ignora tus palabras y te inflige una herida profunda." }
+          { texto: "Bloquear su golpe con fuerza bruta.", esCorrecta: false, resultado: "El impacto supera tu defensa y te hace tambalear." },
+          { texto: "Desviar su estocada aprovechando su propia inercia y contraatacar.", esCorrecta: true, resultado: "Tu movimiento aprovecha su impulso y superas la prueba con precisión." },
+          { texto: "Rogar clemencia invocando las reglas del Gremio.", esCorrecta: false, resultado: "El centinela no cede ante súplicas y te alcanza con su guardia." }
         ]
       },
       {
-        tituloEncuentro: `🔥 Bestiario Desatado de "${tituloLibro}"`,
-        narracion: `La criatura mitológica que aterrorizaba las páginas de ${autorLibro} ha saltado al mundo real y te bloquea el paso con fauces abiertas.`,
+        tituloEncuentro: `🔥 Bestiario del Umbral en "${tituloLibro}"`,
+        narracion: `Una criatura imponente nacida de los peligros habituales del mundo de ${autorLibro} te cierra el paso con un rugido grave.`,
         opciones: [
-          { texto: "Intentar domar a la bestia con miradas severas.", esCorrecta: false, "resultado": "La bestia ruge y te lanza un zarpazo que te aparta del camino." },
-          { texto: "Exponer su debilidad ancestral descubierta en el nudo de la novela.", esCorrecta: true, "resultado": "La criatura retrocede aterrorizada y se desvanece en vapor." },
-          { texto: "Arrojarle tu mochila como distracción.", esCorrecta: false, "resultado": "Destroza tus pertenencias y te obliga a huir magullado." }
+          { texto: "Intentar domar a la bestia con miradas severas.", esCorrecta: false, resultado: "La bestia ruge y te lanza un zarpazo que te aparta del camino." },
+          { texto: "Mantener la distancia, leer sus fintas y aprovechar su apertura.", esCorrecta: true, resultado: "Esperas el momento justo y la bestia retrocede ante tu sangre fría." },
+          { texto: "Arrojarle tu mochila como distracción.", esCorrecta: false, resultado: "Destroza tu equipo y te obliga a retroceder magullado." }
         ]
       },
       {
-        tituloEncuentro: `👤 El Espejo Maligno en "${tituloLibro}"`,
-        narracion: `Una réplica oscura de ti mismo, nacida de los dilemas morales planteados por ${autorLibro}, surge del suelo empuñando tus mismas armas.`,
+        tituloEncuentro: `👤 El Reflejo del Umbral en "${tituloLibro}"`,
+        narracion: `Una silueta idéntica a ti, evocada por los dilemas del tono de ${autorLibro}, surge frente a ti imitando tu postura.`,
         opciones: [
-          { texto: "Copiar exactamente sus movimientos de ataque.", esCorrecta: false, "resultado": "El combate se estanca hasta que tu doble te supera por cansancio." },
-          { texto: "Adoptar una estrategia inesperada que contradiga tu naturaleza inicial.", esCorrecta: true, "resultado": "Descolocas a tu reflejo y se disuelve en un charco de tinta." },
-          { texto: "Insultar a tu doble para mermar su moral.", esCorrecta: false, "resultado": "Tu propio reflejo te devuelve un golpe el doble de fuerte." }
+          { texto: "Copiar exactamente sus movimientos de ataque.", esCorrecta: false, resultado: "El choque se repite en bucle hasta agotarte." },
+          { texto: "Cambiar el ritmo de tu guardia de forma imprevisible.", esCorrecta: true, resultado: "Rompes el espejo y la figura se disuelve en bruma." },
+          { texto: "Insultar a tu reflejo para mermar su moral.", esCorrecta: false, resultado: "Tu propio eco te devuelve el golpe con dureza." }
         ]
       },
       {
-        tituloEncuentro: `💀 Asedio del Señor de las Fosas de "${tituloLibro}"`,
-        narracion: `Las catacumbas del libro de ${autorLibro} se abren bajo tus pies y un señor de la guerra esquelético emerge reclamando tu alma lectora.`,
+        tituloEncuentro: `💀 Guardián de las Catacumbas de "${tituloLibro}"`,
+        narracion: `Desde las profundidades de piedra que evocan la ambientación de ${autorLibro} emerge un guardián anciano custodiando el paso.`,
         opciones: [
-          { texto: "Patear los huesos del esqueleto para desarmarlo.", esCorrecta: false, "resultado": "Sus piezas se recomponen al instante y te inmovilizan." },
-          { texto: "Invocar la sabiduría del desenlace del libro para romper su maldición.", esCorrecta: true, "resultado": "La magia arcana desintegra el esqueleto en un destello blanco." },
-          { texto: "Escapar corriendo sin mirar atrás.", esCorrecta: false, "resultado": "Una lanza ósea te alcanza en la huida, dejándote maltrecho." }
+          { texto: "Golpear su armadura a ciegas.", esCorrecta: false, resultado: "Su coraza absorbe el golpe y su contraataque te desarma." },
+          { texto: "Buscar una fisura en la piedra y golpear con precisión.", esCorrecta: true, resultado: "Tu golpe certero quiebra su defensa y el paso queda libre." },
+          { texto: "Escapar corriendo sin mirar atrás.", esCorrecta: false, resultado: "Un proyectil te roza en la huida y pierdes ventaja." }
         ]
       },
       {
-        tituloEncuentro: `👁️ La Mirada del Vigía de "${tituloLibro}"`,
-        narracion: `Un ojo colosal flotante, testigo de todas las tragedias descritas por ${autorLibro}, fija su haz de petrificación directamente sobre ti.`,
+        tituloEncuentro: `👁️ La Mirada del Vigía en "${tituloLibro}"`,
+        narracion: `Un vigía flotante que observa el calabozo bajo el aire denso de ${autorLibro} fija su atención sobre tus pasos.`,
         opciones: [
-          { texto: "Mirar fijamente al ojo sin parpadear.", esCorrecta: false, "resultado": "Tu mente empieza a nublarse bajo su influjo hipnótico." },
-          { texto: "Reflejar su rayo con un fragmento de cristal pulido.", esCorrecta: true, "resultado": "El haz rebota sobre sí mismo y el vigía estalla en mil pedazos." },
-          { texto: "Cerrar los ojos y caminar a tientas.", esCorrecta: false, "resultado": "Tropiezas con los riscos y caes al vacío." }
+          { texto: "Mirar fijamente al vigía sin parpadear.", esCorrecta: false, resultado: "El esfuerzo visual te marea y pierdes concentración." },
+          { texto: "Reflejar su haz con un fragmento de cristal pulido.", esCorrecta: true, resultado: "El reflejo desvía el haz y el vigía se aparta de tu ruta." },
+          { texto: "Cerrar los ojos y caminar a tientas.", esCorrecta: false, resultado: "Tropiezas con los desniveles del suelo." }
         ]
       },
       {
-        tituloEncuentro: `🗡️ Emboscada de Bandidos Literarios en "${tituloLibro}"`,
-        narracion: `Forajidos salidos de los bajos fondos descritos en la obra de ${autorLibro} te rodean en un callejón sin salida del calabozo.`,
+        tituloEncuentro: `🗡️ Emboscada en el Pasaje de "${tituloLibro}"`,
+        narracion: `Varios asaltantes surgidos de los callejones sombríos propios del tono de ${autorLibro} te cierran la salida.`,
         opciones: [
-          { texto: "Ofrecerles todo tu oro de golpe.", esCorrecta: false, "resultado": "Se quedan con el botín y además te propinan una paliza." },
-          { texto: "Usar el terreno a tu favor para reducir al líder con astucia.", esCorrecta: true, "resultado": "El líder cae capturado y el resto de bandidos huye despavorido." },
-          { texto: "Intentar abrirte paso a cabezazos.", esCorrecta: false, "resultado": "Te superan en número y te dejan inconsciente." }
+          { texto: "Ofrecerles todo tu oro de golpe.", esCorrecta: false, resultado: "Toman lo que ofreces y aun así intentan cerrarte el paso." },
+          { texto: "Usar el terreno a tu favor para neutralizar al líder con astucia.", esCorrecta: true, resultado: "Con un movimiento táctico tomas la iniciativa y el camino se abre." },
+          { texto: "Intentar abrirte paso a cabezazos.", esCorrecta: false, resultado: "Te superan en número y te dejan aturdido." }
         ]
       }
     ];
     return combates[Math.floor(Math.random() * combates.length)];
-
   } else {
     const acertijos = [
       {
         tituloEncuentro: `🔮 El Enigma del Oráculo en "${tituloLibro}"`,
-        narracion: `Un monje anciano custodiado por runas ancestrales te bloquea el paso, exigiendo descifrar el verdadero dilema que planteó ${autorLibro} en su obra.`,
+        narracion: `Un custodio envuelto en runas te detiene ante un umbral y te propone una prueba de ingenio inspirada en la atmósfera de ${autorLibro}.`,
         opciones: [
-          { texto: "Adivinar al azar mencionando un personaje secundario.", esCorrecta: false, "resultado": "El monje niega con tristeza y una carga mental te debilita." },
-          { texto: "Responder con la tesis central y moraleja principal del libro.", esCorrecta: true, "resultado": "El monje sonríe, desactiva las runas y te concede su bendición." },
-          { texto: "Intentar sobornarlo con marcapáginas.", esCorrecta: false, "resultado": "El sabio rechaza la ofrenda material con desdén." }
+          { texto: "Responder al azar sin detenerte a pensar.", esCorrecta: false, resultado: "El custodio niega con calma y una descarga arcana te fatiga." },
+          { texto: "Observar la lógica interna del enigma y responder con mesura.", esCorrecta: true, resultado: "Tu respuesta atinada hace que las runas brillen y cedan el paso." },
+          { texto: "Intentar sobornarlo con marcapáginas.", esCorrecta: false, resultado: "El custodio rechaza la ofrenda y mantiene cerrada la puerta." }
         ]
       },
       {
-        tituloEncuentro: `📜 El Pergamino Prohibido de "${tituloLibro}"`,
-        narracion: `Un pergamino flotante con escritura enigmática firmada por ${autorLibro} te reta a completar una frase clave para abrir el cofre del tesoro.`,
+        tituloEncuentro: `📜 El Pergamino Sellado de "${tituloLibro}"`,
+        narracion: `Un pergamino con tinta dorada y aire cercano al estilo de ${autorLibro} flota ante un cofre cerrado por tres sellos.`,
         opciones: [
-          { texto: "Quemar el pergamino para evitar el problema.", esCorrecta: false, "resultado": "El papel se regenera y te consume una parte de tu energía." },
-          { texto: "Completar el verso recordando el pasaje más célebre de la lectura.", esCorrecta: true, "resultado": "El pergamino brilla con intensidad y revela un mapa oculto." },
-          { texto: "Inventar una frase bonita que suene culta.", esCorrecta: false, "resultado": "El texto se tiñe de rojo sangre indicando un fallo rotundo." }
+          { texto: "Romper el sello a la fuerza.", esCorrecta: false, resultado: "El sello resiste y te devuelve un chispazo doloroso." },
+          { texto: "Leer con atención los símbolos y elegir la clave coherente.", esCorrecta: true, resultado: "Los sellos ceden en orden y el cofre se abre suavemente." },
+          { texto: "Inventar una contraseña sin relación con las pistas.", esCorrecta: false, resultado: "Los símbolos parpadean en rojo y reinician el mecanismo." }
         ]
       },
       {
-        tituloEncuentro: `⏳ El Reloj de Arena del Destino en "${tituloLibro}"`,
-        narracion: `El tiempo se congela en el calabozo. Una voz incorpórea inspirada en la atmósfera de ${autorLibro} te plantea un enigma sobre el transcurso de la trama.`,
+        tituloEncuentro: `⏳ El Reloj de Arena del Umbral en "${tituloLibro}"`,
+        narracion: `La arena suspende su caída en una sala que evoca la tensión de ${autorLibro}, y una voz te pide medir bien el momento.`,
         opciones: [
-          { texto: "Gritar la primera fecha que se te ocurra.", esCorrecta: false, "resultado": "El reloj acelera su marcha y te agota espiritualmente." },
-          { texto: "Identificar el punto de inflexión exacto donde cambió el destino de los protagonistas.", esCorrecta: true, "resultado": "El tiempo vuelve a fluir y el orbe del reloj se te entrega como trofeo." },
-          { texto: "Romper el reloj de arena a golpes.", esCorrecta: false, "resultado": "Los cristales rotos te atrapan en un bucle temporal fallido." }
+          { texto: "Apresurarte a actuar antes de que termine la frase.", esCorrecta: false, resultado: "La prisa te hace errar el paso y pierdes impulso." },
+          { texto: "Esperar el equilibrio del instante y actuar con calma.", esCorrecta: true, resultado: "La arena vuelve a correr y el paso queda despejado." },
+          { texto: "Golpear el reloj de arena.", esCorrecta: false, resultado: "El cristal vibra con fuerza y te aturde." }
         ]
       },
       {
-        tituloEncuentro: `🗝️ Las Tres Puertas de los Secretos de "${tituloLibro}"`,
-        narracion: `Tres puertas idénticas se materializan frente a ti. Solo una de ellas conduce al botín legítimo de la obra de ${autorLibro}; las otras dos ocultan trampas mortales.`,
+        tituloEncuentro: `🗝️ Las Tres Llaves del Umbral en "${tituloLibro}"`,
+        narracion: `Tres llaves reposan sobre un pedestal de piedra bajo la atmósfera de ${autorLibro}; solo una encaja sin activar el mecanismo defensivo.`,
         opciones: [
-          { texto: "Elegir la puerta de la izquierda por pura intuición.", esCorrecta: false, "resultado": "La puerta se abre revelando un foso de pinchos venenosos." },
-          { texto: "Analizar las pistas sutiles dejadas por el autor a lo largo de los capítulos.", esCorrecta: true, "resultado": "Seleccionas la puerta correcta, la cual se abre ante un resplandor dorado." },
-          { texto: "Patear las tres puertas a la vez.", esCorrecta: false, "resultado": "Activaste las trampas de las tres estancias simultáneamente." }
+          { texto: "Tomar la llave más llamativa de inmediato.", esCorrecta: false, resultado: "Un resorte se activa y te obliga a retroceder." },
+          { texto: "Examinar las muescas y elegir la que guarda proporción con la cerradura.", esCorrecta: true, resultado: "La llave gira con suavidad y la puerta se abre." },
+          { texto: "Probar las tres llaves a toda prisa.", esCorrecta: false, resultado: "El cerrojo se bloquea momentáneamente por el intento brusco." }
         ]
       },
       {
-        tituloEncuentro: `⚖️ La Balanza de los Dilemas en "${tituloLibro}"`,
-        narracion: `Una balanza espectral evalúa tus convicciones sobre los dilemas éticos presentados por ${autorLibro} en su universo narrativo.`,
+        tituloEncuentro: `⚖️ La Balanza del Umbral en "${tituloLibro}"`,
+        narracion: `Una balanza de bronce evalúa tu criterio frente a un dilema simbólico acorde con el tono de ${autorLibro}.`,
         opciones: [
-          { texto: "Colocar un peso pesado de metal en el plato.", esCorrecta: false, "resultado": "La balanza rechaza el metal; busca peso moral, no material." },
-          { texto: "Reconocer la lección de empatía y justicia que emana de la lectura.", esCorrecta: true, "resultado": "Los platos se equilibran perfectamente y un haz de luz te baña." },
-          { texto: "Tratar de desequilibrar la balanza a la fuerza.", esCorrecta: false, "resultado": "Un rayo de reproche ético te sacude con fuerza." }
+          { texto: "Cargar el plato con peso innecesario.", esCorrecta: false, resultado: "La balanza se inclina en exceso y te rechaza." },
+          { texto: "Buscar el equilibrio entre prudencia y decisión.", esCorrecta: true, resultado: "Los platos quedan a nivel y se revela el camino." },
+          { texto: "Forzar la balanza con las manos.", esCorrecta: false, resultado: "El mecanismo rebota y te hace perder pie." }
         ]
       },
       {
-        tituloEncuentro: `🌌 El Enigma de las Estrellas Caídas en "${tituloLibro}"`,
-        narracion: `Una constelación artificial proyectada por la magia de ${autorLibro} en el techo del calabozo te exige conectar los puntos del misterio principal.`,
+        tituloEncuentro: `🌌 La Constelación del Salón en "${tituloLibro}"`,
+        narracion: `Luces suspendidas en la bóveda dibujan un mapa celeste que evoca el aire de ${autorLibro} y exige seguir un rastro coherente.`,
         opciones: [
-          { texto: "Trazar líneas al azar formando figuras geométricas.", esCorrecta: false, "resultado": "Las estrellas se apagan dejándote en la penumbra más absoluta." },
-          { texto: "Conectar las estrellas siguiendo el orden cronológico del viaje del héroe.", esCorrecta: true, "resultado": "La constelación brilla guiando tu camino hacia la recompensa." },
-          { texto: "Esperar a que se disuelva sola.", esCorrecta: false, "resultado": "El frío cósmico penetra en tus huesos debilitando tu temple." }
+          { texto: "Unir puntos al azar sin patrón.", esCorrecta: false, resultado: "Las luces se apagan y te dejan a oscuras un instante." },
+          { texto: "Seguir la secuencia continua de las estrellas más firmes.", esCorrecta: true, resultado: "El trazo se ilumina por completo y señala la salida." },
+          { texto: "Ignorar la bóveda y avanzar sin rumbo.", esCorrecta: false, resultado: "Das un rodeo innecesario entre las columnas." }
         ]
       },
       {
-        tituloEncuentro: `🎭 La Máscara de las Mil Caras de "${tituloLibro}"`,
-        narracion: `Un autómata con una máscara cambiante inspirada en la psicología de los personajes de ${autorLibro} te pide identificar la verdadera máscara del traidor.`,
+        tituloEncuentro: `🎭 Las Tres Máscaras del Salón en "${tituloLibro}"`,
+        narracion: `Tres máscaras talladas en madera y piedra custodian el pasillo bajo la sombra de ${autorLibro}, cada una con un gesto distinto.`,
         opciones: [
-          { texto: "Señalar la máscara más brillante y llamativa.", esCorrecta: false, "resultado": "Caíste en la trampa del camuflaje; el autómata te castiga." },
-          { texto: "Señalar la máscara sobria que ocultaba las verdaderas intenciones desde el inicio.", esCorrecta: true, "resultado": "El autómata se inclina con respeto y te cede el paso." },
-          { texto: "Intentar arrancar la máscara por la fuerza.", esCorrecta: false, "resultado": "La máscara explota en tinta corrosiva dañando tu equipo." }
+          { texto: "Elegir la máscara de expresión más exagerada.", esCorrecta: false, resultado: "La máscara emite un eco grave que te desorienta." },
+          { texto: "Elegir la máscara serena que guarda coherencia con la prueba.", esCorrecta: true, resultado: "El gesto sereno abre el paso sin contratiempos." },
+          { texto: "Arrancar la máscara del muro.", esCorrecta: false, "resultado": "La piedra cede bruscamente y te hace trastabillar." }
         ]
       },
       {
-        tituloEncuentro: `📚 El Laberinto de Páginas Infinitas de "${tituloLibro}"`,
-        narracion: `Te has adentrado en un laberinto de pasillos formados por tomos gigantes escritos por ${autorLibro}. Debes hallar la salida lógica.`,
+        tituloEncuentro: `📚 El Pasillo de los Tomos en "${tituloLibro}"`,
+        narracion: `Estanterías infinitas se alzan a ambos lados en una galería que recuerda el mundo de ${autorLibro}, con una sola senda despejada.`,
         opciones: [
-          { texto: "Seguir siempre girando a la izquierda sin pensar.", esCorrecta: false, "resultado": "Das vueltas en círculos hasta quedar atrapado en un callejón sin salida." },
-          { texto: "Seguir el hilo conductor del argumento principal hasta el clímax.", esCorrecta: true, "resultado": "Sales disparado al exterior justo donde aguarda el botín." },
-          { texto: "Gritar pidiendo auxilio a los cuatro vientos.", esCorrecta: false, "resultado": "Tu eco despierta a guardianes menores que te hostigan." }
+          { texto: "Avanzar girando siempre al azar en cada cruce.", esCorrecta: false, resultado: "Pierdes tiempo volviendo sobre tus propios pasos." },
+          { texto: "Seguir las señales constantes del pasillo principal.", esCorrecta: true, resultado: "Avanzas con claridad hasta el final de la galería." },
+          { texto: "Sacar libros de los estantes para escalar.", esCorrecta: false, resultado: "Varios tomos caen y te obligan a apartarte." }
         ]
       },
       {
-        tituloEncuentro: `🕯️ La Llama Eterna de la Verdad en "${tituloLibro}"`,
-        narracion: `Tres velas de colores distintos parpadean frente a ti. Una de ellas representa la verdad de la obra de ${autorLibro}; las otras dos, interpretaciones erróneas.`,
+        tituloEncuentro: `🕯️ Las Tres Llamas del Umbral en "${tituloLibro}"`,
+        narracion: `Tres candiles arden en silencio ante una reja de hierro bajo el tono de ${autorLibro}; solo uno mantiene una llama estable.`,
         opciones: [
-          { texto: "Soplar las tres velas para apagar el fuego.", esCorrecta: false, "resultado": "La oscuridad total te desorienta y te inflige fatiga mental." },
-          { texto: "Encender la mecha de la vela que coincide con el mensaje del autor.", esCorrecta: true, "resultado": "La llama se estabiliza con un fulgor dorado y cálido." },
-          { texto: "tocar la cera caliente con los dedos.", esCorrecta: false, "resultado": "Te quemas la mano y sufres un traspié." }
+          { texto: "Apagar los tres candiles de un soplido.", esCorrecta: false, resultado: "La sala queda en penumbra y pierdes la referencia." },
+          { texto: "Resguardar la llama estable y avanzar con cuidado.", esCorrecta: true, resultado: "La luz firme ilumina la cerradura y el paso se abre." },
+          { texto: "Tocar la llama con la mano descubierta.", esCorrecta: false, resultado: "El calor te obliga a retirar la mano de golpe." }
         ]
       },
       {
-        tituloEncuentro: `🌊 El Pozo de los Recuerdos de "${tituloLibro}"`,
-        narracion: `Un pozo mágico te muestra visiones fragmentadas del libro de ${autorLibro}. Debes ordenar mentalmente el flujo de los recuerdos.`,
+        tituloEncuentro: `🌊 El Estanque de los Ecos en "${tituloLibro}"`,
+        narracion: `Un estanque quieto refleja ondas suaves en una estancia que evoca la atmósfera de ${autorLibro} y pide interpretar su calma.`,
         opciones: [
-          { texto: "Beber el agua del pozo de un trago ansioso.", esCorrecta: false, "resultado": "Los recuerdos revueltos te provocan un fuerte mareo." },
-          { texto: "Seleccionar el fragmento que resume el sacrificio final de la historia.", esCorrecta: true, "resultado": "El agua del pozo se vuelve cristalina y purifica tu espíritu." },
-          { texto: "Lanzar una piedra al fondo para romper el hechizo.", esCorrecta: false, "resultado": "El pozo salpica agua ácida que corroe tus pertenencias." }
+          { texto: "Agitar el agua con fuerza para ver el fondo.", esCorrecta: false, resultado: "Las ondas se enturbian y ocultan la senda." },
+          { texto: "Esperar a que el agua recupere su calma y leer el reflejo.", esCorrecta: true, resultado: "El reflejo nítido muestra el sendero oculto." },
+          { texto: "Beber del estanque sin comprobarlo.", esCorrecta: false, resultado: "El agua fría te produce un ligero mareo." }
         ]
       }
     ];
