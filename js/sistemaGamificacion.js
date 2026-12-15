@@ -1,7 +1,7 @@
 // js/sistemaGamificacion.js
 import { BANCO_HUELLAS } from "./rasgosData.js";
 import { getFirestore, doc, getDoc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-import { app } from "./firebase-config.js"
+import { app } from "./firebase-config.js";
 
 const db = getFirestore(app);
 
@@ -28,6 +28,17 @@ export function normalizarGenero(genero) {
   return "fantasia";
 }
 
+function normalizarClaveStat(stat = "") {
+  const k = String(stat).trim().toLowerCase();
+  if (k === "fue" || k === "fuerza") return "fuerza";
+  if (k === "des" || k === "destreza" || k === "agilidad") return "destreza";
+  if (k === "con" || k === "constitucion" || k === "constitución" || k === "corazon" || k === "corazón") return "constitucion";
+  if (k === "int" || k === "inteligencia" || k === "mente") return "inteligencia";
+  if (k === "sab" || k === "sabiduria" || k === "sabiduría") return "sabiduria";
+  if (k === "car" || k === "carisma") return "carisma";
+  return null;
+}
+
 /**
  * Obtiene las huellas disponibles para uno o varios géneros,
  * combinándolas con las huellas genéricas.
@@ -35,24 +46,24 @@ export function normalizarGenero(genero) {
  */
 export function obtenerHuellasDisponibles(generos) {
   const listaGeneros = Array.isArray(generos) ? generos : [generos];
-  const clavesUnicas = [...new Set(listaGeneros.map(g => normalizarGenero(g)))];
+  const clavesUnicas = [...new Set(listaGeneros.map((g) => normalizarGenero(g)))];
 
   const genericas = BANCO_HUELLAS.generica || { rasgos: [], cicatrices: [] };
 
-  const rasgosAcumulados = [...genericas.rasgos.map(r => ({ ...r, origen: "generica" }))];
-  const cicatricesAcumuladas = [...genericas.cicatrices.map(c => ({ ...c, origen: "generica" }))];
+  const rasgosAcumulados = [...genericas.rasgos.map((r) => ({ ...r, origen: "generica" }))];
+  const cicatricesAcumuladas = [...genericas.cicatrices.map((c) => ({ ...c, origen: "generica" }))];
 
-  clavesUnicas.forEach(clave => {
+  clavesUnicas.forEach((clave) => {
     const especificas = BANCO_HUELLAS[clave] || { rasgos: [], cicatrices: [] };
-    
-    especificas.rasgos.forEach(r => {
-      if (!rasgosAcumulados.some(existente => existente.id === r.id)) {
+
+    especificas.rasgos.forEach((r) => {
+      if (!rasgosAcumulados.some((existente) => existente.id === r.id)) {
         rasgosAcumulados.push({ ...r, origen: clave });
       }
     });
 
-    especificas.cicatrices.forEach(c => {
-      if (!cicatricesAcumuladas.some(existente => existente.id === c.id)) {
+    especificas.cicatrices.forEach((c) => {
+      if (!cicatricesAcumuladas.some((existente) => existente.id === c.id)) {
         cicatricesAcumuladas.push({ ...c, origen: clave });
       }
     });
@@ -75,28 +86,13 @@ function calcularNumeroTiradas(paginas = 0) {
 }
 
 /**
- * Procesa la recompensa de lectura realizando tiradas múltiples según 
- * los géneros del libro y la longitud del volumen (número de páginas).
- * 
- * - Cada tirada tiene un 70% de probabilidad de Rasgo y 30% de Cicatriz.
- * 
- * @param {string} userId - ID del usuario en Firestore.
- * @param {string|string[]} generos - Género o array de géneros del libro.
- * @param {number} [paginas=0] - Cantidad de páginas del libro leído.
- */
-/**
  * Procesa la recompensa de lectura realizando tiradas fijadas por la longitud del libro.
  */
 export async function procesarRecompensaLectura(userId, generos, paginas = 0) {
   const listaGeneros = Array.isArray(generos) ? generos : [generos || "fantasia"];
-  
-  // 🔴 CORRECCIÓN 1: Las tiradas dependen SOLO del número de páginas. 
-  // Los géneros amplían la variedad del pool, no multiplican las tiradas.
   const totalTiradas = calcularNumeroTiradas(paginas);
-  
+
   const pool = obtenerHuellasDisponibles(listaGeneros);
-  
-  // Clonamos los pools para ir sacando (splice) elementos sin repetir en la misma tirada
   const poolRasgos = [...pool.rasgos];
   const poolCicatrices = [...pool.cicatrices];
 
@@ -104,9 +100,8 @@ export async function procesarRecompensaLectura(userId, generos, paginas = 0) {
 
   for (let i = 0; i < totalTiradas; i++) {
     const tiradaDado = Math.floor(Math.random() * 100) + 1;
-    const esCicatriz = tiradaDado <= 30; // 30% probabilidad
+    const esCicatriz = tiradaDado <= 30;
 
-    // 🔴 CORRECCIÓN 2: Usamos .splice() para extraer el elemento y evitar repetir el mismo en la misma sesión
     if (esCicatriz && poolCicatrices.length > 0) {
       const idx = Math.floor(Math.random() * poolCicatrices.length);
       const [itemObtenido] = poolCicatrices.splice(idx, 1);
@@ -120,7 +115,6 @@ export async function procesarRecompensaLectura(userId, generos, paginas = 0) {
 
   if (obtenciones.length === 0) return null;
 
-  // Actualizar en Firestore
   const userRef = doc(db, "aventureros", userId);
   const userSnap = await getDoc(userRef);
 
@@ -165,9 +159,9 @@ export async function procesarRecompensaLectura(userId, generos, paginas = 0) {
 
 /**
  * Recalcula los atributos D&D base aplicando los modificadores
- * acumulados por los rasgos y cicatrices equipados/obtenidos.
+ * acumulados por los rasgos, cicatrices y equipo opcional.
  */
-export function calcularStatsTotales(atributosBase = {}, rasgosEquipados = [], cicatricesEquipadas = []) {
+export function calcularStatsTotales(atributosBase = {}, rasgosEquipados = [], cicatricesEquipadas = [], equipoExtra = []) {
   const statsFinales = {
     fuerza: Number(atributosBase.fuerza || atributosBase.FUE) || 0,
     destreza: Number(atributosBase.destreza || atributosBase.DES) || 0,
@@ -178,11 +172,14 @@ export function calcularStatsTotales(atributosBase = {}, rasgosEquipados = [], c
   };
 
   const aplicarLista = (lista) => {
-    lista.forEach(item => {
-      if (item && item.modificadores) {
-        Object.entries(item.modificadores).forEach(([stat, valor]) => {
-          if (statsFinales[stat] !== undefined) {
-            statsFinales[stat] += valor;
+    if (!Array.isArray(lista)) return;
+    lista.forEach((item) => {
+      const mods = item?.modificadores || item?.efectos;
+      if (mods && typeof mods === "object") {
+        Object.entries(mods).forEach(([stat, valor]) => {
+          const claveStat = normalizarClaveStat(stat);
+          if (claveStat && typeof valor === "number") {
+            statsFinales[claveStat] += valor;
           }
         });
       }
@@ -191,6 +188,7 @@ export function calcularStatsTotales(atributosBase = {}, rasgosEquipados = [], c
 
   aplicarLista(rasgosEquipados);
   aplicarLista(cicatricesEquipadas);
+  aplicarLista(equipoExtra);
 
   return statsFinales;
 }
@@ -202,11 +200,10 @@ export function calcularStatsTotales(atributosBase = {}, rasgosEquipados = [], c
 export function calcularEstadoAventurero(stats = {}, rasgosEquipados = [], cicatricesEquipadas = []) {
   const { fuerza: fue, destreza: des, constitucion: con, inteligencia: int, sabiduria: sab, carisma: car } = stats;
 
-  const tieneId = (lista, idBuscado) => lista.some(item => (item.id || item) === idBuscado);
-  const tienePalabraClave = (lista, kw) => 
-    lista.some(item => (item.nombre || item.id || "").toLowerCase().includes(kw.toLowerCase()));
+  const tieneId = (lista, idBuscado) => lista.some((item) => (item.id || item) === idBuscado);
+  const tienePalabraClave = (lista, kw) =>
+    lista.some((item) => (item.nombre || item.id || "").toLowerCase().includes(kw.toLowerCase()));
 
-  // 1. Estados por Sinergias o Cicatrices Específicas
   if (tieneId(cicatricesEquipadas, "espera_de_destino") || tieneId(cicatricesEquipadas, "paralisis_decision")) {
     return {
       titulo: "Parálisis del Elegido",
@@ -252,10 +249,9 @@ export function calcularEstadoAventurero(stats = {}, rasgosEquipados = [], cicat
     };
   }
 
-  // 2. Evaluador por Atributo Dominante
   const mapaAtributos = [
     { val: fue, max: { t: "Titán de Voluntad", i: "🔥", d: "Tu determinación e impacto físico se imponen a cualquier obstáculo." }, min: { t: "Espíritu Frágil", i: "🪶", d: "Te agotas rápidamente ante el esfuerzo o la confrontación." } },
-    { val: des, max: { t: "Reflejo Relámpago", i: "⚡", d: "Agilidad mental y física milimétrica para rearchivar ante lo imprevisto." }, min: { t: "Pasos Torpes", i: "🗿", d: "Dificultad para adaptarte rápido o moverte con fluidez." } },
+    { val: des, max: { t: "Reflejo Relámpago", i: "⚡", d: "Agilidad mental y física milimétrica para reaccionar ante lo imprevisto." }, min: { t: "Pasos Torpes", i: "🗿", d: "Dificultad para adaptarte rápido o moverte con fluidez." } },
     { val: con, max: { t: "Fortaleza Eterna", i: "🛡️", d: "Inmune al cansancio; tu cuerpo y mente soportan largas jornadas de tensión." }, min: { t: "Salud Quebradiza", i: "🥀", d: "Propenso al agotamiento o la fatiga por sobrecarga." } },
     { val: int, max: { t: "Mente Omnisciente", i: "🧠", d: "Procesas datos, estructuras y teorías a una velocidad asombrosa." }, min: { t: "Pensamiento Enturbiado", i: "🌫️", d: "Te cuesta conectar conceptos complejos o mantener el rigor analítico." } },
     { val: sab, max: { t: "Oráculo Perspicaz", i: "🔮", d: "Intuición profunda para descifrar verdades ocultas y matices." }, min: { t: "Criterio a la Deriva", i: "🎈", d: "Desconectado del sentido común o con idealismos irrealizables." } },
@@ -273,7 +269,6 @@ export function calcularEstadoAventurero(stats = {}, rasgosEquipados = [], cicat
     return { titulo: dominante.min.t, icono: dominante.min.i, descripcion: dominante.min.d, claseCSS: "estado-extremo-bajo" };
   }
 
-  // 3. Estado Neutro / Equilibrado
   return {
     titulo: "Aventurero Equilibrado",
     icono: "⚔️",
@@ -291,34 +286,29 @@ export async function procesarRecompensaPorGeneros(userId, generos, paginas = 0)
   const listaGeneros = Array.isArray(generos) ? generos : [generos || "fantasia"];
   const obtenciones = [];
 
-  // Importamos o reutilizamos la obtención de huellas disponibles
   const poolGeneral = obtenerHuellasDisponibles(listaGeneros);
 
-  // Recorremos cada género del libro de forma independiente
-  listaGeneros.forEach(generoBruto => {
+  listaGeneros.forEach((generoBruto) => {
     const claveNormalizada = normalizarGenero(generoBruto);
     const poolEspecifico = BANCO_HUELLAS[claveNormalizada] || { rasgos: [], cicatrices: [] };
 
-    // 1. Probabilidad del 50% de obtener un rasgo asociado a este género
     const dadoRasgo = Math.random();
     if (dadoRasgo <= 0.50) {
       const rasgosDisponibles = poolEspecifico.rasgos.length > 0 ? poolEspecifico.rasgos : poolGeneral.rasgos;
       if (rasgosDisponibles.length > 0) {
         const itemAleatorio = rasgosDisponibles[Math.floor(Math.random() * rasgosDisponibles.length)];
-        // Evitamos duplicar el mismo rasgo en la misma tirada global
-        if (!obtenciones.some(o => o.item.id === itemAleatorio.id)) {
+        if (!obtenciones.some((o) => o.item.id === itemAleatorio.id)) {
           obtenciones.push({ tipo: "rasgos", item: itemAleatorio });
         }
       }
     }
 
-    // 2. Probabilidad del 20% de obtener una cicatriz asociada a este género
     const dadoCicatriz = Math.random();
     if (dadoCicatriz <= 0.20) {
       const cicatricesDisponibles = poolEspecifico.cicatrices.length > 0 ? poolEspecifico.cicatrices : poolGeneral.cicatrices;
       if (cicatricesDisponibles.length > 0) {
         const itemAleatorio = cicatricesDisponibles[Math.floor(Math.random() * cicatricesDisponibles.length)];
-        if (!obtenciones.some(o => o.item.id === itemAleatorio.id)) {
+        if (!obtenciones.some((o) => o.item.id === itemAleatorio.id)) {
           obtenciones.push({ tipo: "cicatrices", item: itemAleatorio });
         }
       }
@@ -327,7 +317,6 @@ export async function procesarRecompensaPorGeneros(userId, generos, paginas = 0)
 
   if (obtenciones.length === 0) return null;
 
-  // Actualizar en Firestore
   const userRef = doc(db, "aventureros", userId);
   const userSnap = await getDoc(userRef);
 
