@@ -27,6 +27,7 @@ import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
 import { calcularEstadoAventurero } from "./sistemaEstados.js";
+import { renderizarMercado } from "./mercadoUI.js";
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -1121,3 +1122,11 @@ function renderizarMochilaYSeguidores(dataAventurero) {
     }
   }
 }
+
+await renderizarMercado({
+  container: document.getElementById("mercadoContenedor"),
+  usuario: datosPerfilActual,
+  onActualizacionPerfil: async () => {
+    await cargarPerfil(); // Tu función existente para refrescar perfil/mochila
+  }
+});

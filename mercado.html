@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>El Mercado del Gremio - Gremio de Exploradores</title>
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/gremio.css">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=MedievalSharp&display=swap" rel="stylesheet">
+</head>
+<body class="dashboard-body">
+
+  <div class="dashboard-container">
+
+    <header class="guild-header">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h1 class="guild-title" style="margin:0;">El Mercado del Gremio</h1>
+          <p class="guild-motto" style="margin:4px 0 0;">«Intercambia reliquias, arma tu equipo y haz sonar los Marcapáginas.»</p>
+        </div>
+        <a href="index.html" class="book-btn">← Volver al Gremio</a>
+      </div>
+    </header>
+
+    <main class="central-portal-section" style="padding:20px;">
+      <div id="mercadoContenedor">
+        <p style="opacity:0.8;">Cargando el Mercado del Gremio...</p>
+      </div>
+    </main>
+
+    <footer class="guild-footer">
+      <p>«Todo objeto tiene un dueño esperando su próxima página.»</p>
+    </footer>
+
+  </div>
+
+  <script type="module" src="js/auth-guard.js"></script>
+  <script type="module">
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { db } from "./js/firebase.js";
+    import { COLECCION_PERFILES } from "./js/mercadoService.js";
+    import { renderizarMercado } from "./js/mercadoUI.js";
+
+    const contenedor = document.getElementById("mercadoContenedor");
+    const auth = getAuth();
+
+    async function cargarDatosUsuario(user) {
+      if (!user) {
+        await renderizarMercado({
+          container: contenedor,
+          usuario: null
+        });
+        return;
+      }
+
+      const perfilRef = doc(db, COLECCION_PERFILES, user.uid);
+      const snap = await getDoc(perfilRef);
+      const perfilData = snap.exists() ? snap.data() : {};
+
+      const usuarioActual = {
+        uid: user.uid,
+        nombre: perfilData.nombre || user.displayName || "Aventurero",
+        mochila: Array.isArray(perfilData.mochila) ? perfilData.mochila : [],
+        marcapaginas:
+          typeof perfilData.marcapaginas === "number"
+            ? perfilData.marcapaginas
+            : typeof perfilData.monedas === "number"
+            ? perfilData.monedas
+            : 0
+      };
+
+      await renderizarMercado({
+        container: contenedor,
+        usuario: usuarioActual,
+        onActualizacionPerfil: async () => {
+          const refrescoSnap = await getDoc(perfilRef);
+          if (refrescoSnap.exists()) {
+            const d = refrescoSnap.data();
+            usuarioActual.nombre = d.nombre || usuarioActual.nombre;
+            usuarioActual.mochila = Array.isArray(d.mochila) ? d.mochila : [];
+            const saldoRefrescado =
+              typeof d.marcapaginas === "number"
+                ? d.marcapaginas
+                : typeof d.monedas === "number"
+                ? d.monedas
+                : usuarioActual.marcapaginas;
+            usuarioActual.marcapaginas = saldoRefrescado;
+            usuarioActual.monedas = saldoRefrescado;
+          }
+        }
+      });
+    }
+
+    onAuthStateChanged(auth, async (user) => {
+      try {
+        await cargarDatosUsuario(user);
+      } catch (err) {
+        contenedor.innerHTML = `<p style="opacity:0.85;">No se pudo cargar el mercado: ${err?.message || "Error inesperado"}.</p>`;
+      }
+    });
+  </script>
+</body>
+</html>
