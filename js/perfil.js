@@ -26,6 +26,7 @@ import { registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
+import { calcularEstadoAventurero } from "./sistemaEstados.js";
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -275,6 +276,15 @@ function renderizarCronicaAventurero(estadisticas = {}) {
 
   try {
     const { tituloArquetipo, resumenTextual } = generarResumenEvolucion(estadisticas);
+    const estado = calcularEstadoAventurero(
+  estadisticas.atributos || {},
+  estadisticas.rasgos || [],
+  estadisticas.cicatrices || [],
+  { semillaVariacion: currentUserId || "" }
+);
+
+
+
     contenedor.innerHTML = `
       <div style="background: rgba(34, 24, 18, 0.88); border: 1px solid #b7791f; border-left: 4px solid #f6e05e; border-radius: 6px; padding: 14px 16px; margin-bottom: 16px;">
         <small style="display: block; text-transform: uppercase; letter-spacing: 0.06em; color: #d69e2e; font-size: 0.72rem; margin-bottom: 4px;">
@@ -283,13 +293,17 @@ function renderizarCronicaAventurero(estadisticas = {}) {
         <h3 style="margin: 0 0 8px 0; font-family: 'Cinzel', serif; color: #f6e05e; font-size: 1.1rem;">
           ${tituloArquetipo}
         </h3>
-        <p style="margin: 0; color: #edf2f7; font-size: 0.92rem; line-height: 1.5;">
+        <p style="margin: 0 0 12px 0; color: #edf2f7; font-size: 0.92rem; line-height: 1.5;">
           ${resumenTextual}
         </p>
+        <div class="estado-aventurero-badge ${estado.claseCSS || ""}" style="border-top: 1px solid rgba(214, 158, 46, 0.35); padding-top: 10px;">
+          <strong style="color: #f6ad55; font-size: 0.92rem;">${estado.icono} Estado actual: ${estado.titulo}</strong>
+          <p style="margin: 4px 0 0 0; color: #e2d1b3; font-size: 0.84rem;">${estado.descripcion}</p>
+        </div>
       </div>
     `;
   } catch (err) {
-    console.warn("Aviso al generar la crónica del aventurero:", err);
+    console.warn("Aviso al generar la crónica y el estado del aventurero:", err);
   }
 }
 
