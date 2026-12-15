@@ -1,10 +1,9 @@
 // js/controlNivel.js
 import { calcularEstadoAventurero, calcularStatsTotales } from "./sistemaGamificacion.js";
 
-
 /**
  * Calcula la XP acumulada requerida para alcanzar un nivel dado.
- * Fórmula cuadrática suavizada: 200 * (N - 1)^1.4 -- actualizada a 300 * (N - 1)^1.5 para un crecimiento más gradual.
+ * Fórmula: 300 * (N - 1)^1.5 para un crecimiento gradual.
  */
 export function calcularXPNecesaria(nivel) {
   if (nivel <= 1) return 0;
@@ -15,8 +14,8 @@ export function calcularXPNecesaria(nivel) {
  * Comprueba si el aventurero sube de nivel con la nueva XP acumulada y muestra el modal.
  */
 export function comprobarYMostrarSubidaNivel(usuarioData = {}, xpGanada = 0) {
-  const xpActual = (usuarioData.xp || 0) + xpGanada;
-  let nivelActual = usuarioData.nivel || 1;
+  const xpActual = (Number(usuarioData.xp) || 0) + (Number(xpGanada) || 0);
+  let nivelActual = Number(usuarioData.nivel) || 1;
   let subioDeNivel = false;
 
   while (xpActual >= calcularXPNecesaria(nivelActual + 1)) {
@@ -27,14 +26,24 @@ export function comprobarYMostrarSubidaNivel(usuarioData = {}, xpGanada = 0) {
   if (subioDeNivel) {
     const estadisticas = usuarioData.estadisticas || {};
     const atributosBase = usuarioData.atributos || estadisticas.atributos || {};
-    
+
     const rasgosMap = usuarioData.rasgos || estadisticas.rasgos || {};
     const cicatricesMap = usuarioData.cicatrices || estadisticas.cicatrices || {};
+    const mochila = usuarioData.mochila || usuarioData.objetosMagicos || [];
+    const seguidores = usuarioData.seguidores || [];
 
-    const listaRasgos = Array.isArray(rasgosMap) ? rasgosMap : Object.entries(rasgosMap).map(([id, data]) => ({ id, ...data }));
-    const listaCicatrices = Array.isArray(cicatricesMap) ? cicatricesMap : Object.entries(cicatricesMap).map(([id, data]) => ({ id, ...data }));
+    const listaRasgos = Array.isArray(rasgosMap)
+      ? rasgosMap
+      : Object.entries(rasgosMap).map(([id, data]) => ({ id, ...data }));
+    const listaCicatrices = Array.isArray(cicatricesMap)
+      ? cicatricesMap
+      : Object.entries(cicatricesMap).map(([id, data]) => ({ id, ...data }));
+    const equipoExtra = [
+      ...(Array.isArray(mochila) ? mochila : []),
+      ...(Array.isArray(seguidores) ? seguidores : [])
+    ];
 
-    const statsTotales = calcularStatsTotales(atributosBase, listaRasgos, listaCicatrices);
+    const statsTotales = calcularStatsTotales(atributosBase, listaRasgos, listaCicatrices, equipoExtra);
     const estado = calcularEstadoAventurero(statsTotales, listaRasgos, listaCicatrices);
 
     const elNuevoNivel = document.getElementById("modal-nuevo-nivel");
@@ -50,7 +59,7 @@ export function comprobarYMostrarSubidaNivel(usuarioData = {}, xpGanada = 0) {
     const modal = document.getElementById("modal-subida-nivel");
     if (modal) modal.classList.remove("oculto");
   }
-  
+
   return nivelActual;
 }
 
@@ -60,25 +69,24 @@ document.getElementById("btn-cerrar-nivel")?.addEventListener("click", () => {
   if (modal) modal.classList.add("oculto");
 });
 
-
-
 export function obtenerProgresoNivel(xpTotal) {
+  const total = Math.max(0, Number(xpTotal) || 0);
   let nivel = 1;
 
-  while (xpTotal >= calcularXPNecesaria(nivel + 1)) {
+  while (total >= calcularXPNecesaria(nivel + 1)) {
     nivel++;
   }
 
   const xpNivelActual = calcularXPNecesaria(nivel);
   const xpSiguienteNivel = calcularXPNecesaria(nivel + 1);
 
-  const xpEnEsteNivel = xpTotal - xpNivelActual;
-  const xpNecesariaEnEsteNivel = xpSiguienteNivel - xpNivelActual;
+  const xpEnEsteNivel = total - xpNivelActual;
+  const xpNecesariaEnEsteNivel = Math.max(1, xpSiguienteNivel - xpNivelActual);
   const porcentaje = Math.min(Math.floor((xpEnEsteNivel / xpNecesariaEnEsteNivel) * 100), 100);
 
   return {
     nivel,
-    xpActual: xpTotal,
+    xpActual: total,
     xpEnEsteNivel,
     xpNecesariaEnEsteNivel,
     porcentaje
@@ -91,30 +99,26 @@ export function obtenerProgresoNivel(xpTotal) {
 export function actualizarBarraNivelUI(xpTotal) {
   const progreso = obtenerProgresoNivel(xpTotal);
 
-  // Actualizar Nivel
   const elNivel = document.getElementById("char-level") || document.getElementById("nivel-usuario");
   if (elNivel) elNivel.textContent = progreso.nivel;
 
-  // Actualizar XP Total o texto de progreso
   const elXP = document.getElementById("char-xp");
   if (elXP) elXP.textContent = `${progreso.xpActual} XP`;
 
-  // Actualizar Barra de Progreso
-  const barraProgreso = document.getElementById("char-xp-bar") 
-    || document.getElementById("barra-xp") 
-    || document.querySelector(".xp-bar-fill") 
-    || document.querySelector(".progress-bar");
+  const barraProgreso =
+    document.getElementById("char-xp-bar") ||
+    document.getElementById("barra-xp") ||
+    document.querySelector(".xp-bar-fill") ||
+    document.querySelector(".progress-bar");
 
   if (barraProgreso) {
     barraProgreso.style.width = `${progreso.porcentaje}%`;
   }
 
-  // Actualizar Texto de progreso relativo ("350 / 800 XP")
- const xpSiguienteNivel = calcularXPNecesaria(progreso.nivel + 1);
-const textoProgreso = document.getElementById("char-xp-next") || document.getElementById("xp-progreso-texto");
-if (textoProgreso) {
-  textoProgreso.textContent = `${progreso.xpActual} / ${xpSiguienteNivel} XP`;
-}
+  const textoProgreso = document.getElementById("char-xp-next") || document.getElementById("xp-progreso-texto");
+  if (textoProgreso) {
+    textoProgreso.textContent = `${progreso.xpEnEsteNivel} / ${progreso.xpNecesariaEnEsteNivel} XP`;
+  }
 
   return progreso;
 }
