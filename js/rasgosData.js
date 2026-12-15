@@ -18,7 +18,7 @@ export const BANCO_HUELLAS = {
             { id: "nostalgia_por_lo_inexistente", nombre: "Anhelo Irreal", icono: "🌙", desc: "Sentimiento de añoranza por lugares, épocas o reinos que nunca existieron.", modificadores: { carisma: -1, destreza: -1 } },
             { id: "maniqueismo_moral", nombre: "Dualismo Rígido", icono: "☯️", desc: "Dificultad para procesar la amoralidad o los grises éticos del mundo real.", modificadores: { sabiduria: -2, mente: -1 } },
             { id: "espera_de_destino", nombre: "Parálisis del Elegido", icono: "⏳", desc: "Sensación de estar esperando una llamada trascendental mientras descuidas lo cotidiano.", modificadores: { fuerza: -1, constitucion: -2 } },
-            { id: "desconexión_prosaica", nombre: "Rechazo a lo Mundano", icono: "🌪️", desc: "Frustración o desinterés ante las tareas rutinarias y burocráticas.", modificadores: { carisma: -2, fatiga: -1 } }
+            { id: "desconexion_prosaica", nombre: "Rechazo a lo Mundano", icono: "🌪️", desc: "Frustración o desinterés ante las tareas rutinarias y burocráticas.", modificadores: { carisma: -2, fatiga: -1 } }
         ]
     },
 
@@ -292,7 +292,7 @@ no_ficcion: {
         { id: "cinismo", nombre: "Cierto Cinismo", icono: "🖤", desc: "Dudas de la buena fe tras bastidores en proyectos u organizaciones.", modificadores: { sabiduria: -1 } },
         { id: "rigidez_metodologica", nombre: "Rigidez Metodológica", icono: "📏", desc: "Te estresas cuando los planes improvisados se salen del esquema inicial.", modificadores: { destreza: -1 } },
         { id: "fatiga_cognitiva", nombre: "Fatiga Cognitiva", icono: "💤", desc: "Agotamiento derivado de mantener una concentración mental prolongada.", modificadores: { constitucion: -1 } },
-        { id: "obsesión_control", nombre: "Necesidad de Control", icono: "🎛️", desc: "Dificultad para delegar tareas por temor a que no sigan las pautas exactas.", modificadores: { destreza: -1 } }
+        { id: "obsesion_control", nombre: "Necesidad de Control", icono: "🎛️", desc: "Dificultad para delegar tareas por temor a que no sigan las pautas exactas.", modificadores: { destreza: -1 } }
     ]
 },
 
@@ -331,7 +331,6 @@ no_ficcion: {
 },
 { 
   id: "golpe_de_suerte", 
-  nombre: "azar_calculado", 
   nombre: "Audacia del Azar", 
   icono: "🎲", 
   desc: "Disposición a apostar por caminos creativos poco convencionales y salir beneficiado por la casualidad.", 

@@ -1,14 +1,16 @@
 // js/taberna.js
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { 
-  getFirestore, 
-  doc, 
-  getDoc, 
-  setDoc, 
-  updateDoc, 
-  collection, 
-  getDocs, 
-  arrayUnion 
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 
@@ -19,25 +21,48 @@ let currentUser = null;
 let userDataActual = {};
 let seccionActiva = "retos"; // 'retos' o 'misiones'
 
+function escapeHTML(texto = "") {
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function crearSlugSeguro(valor = "") {
+  return String(valor)
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "_");
+}
+
 onAuthStateChanged(auth, async (user) => {
   if (!user) {
     window.location.href = "index.html";
     return;
   }
   currentUser = user;
-  const userSnap = await getDoc(doc(db, "aventureros", user.uid));
-  if (userSnap.exists()) {
-    userDataActual = userSnap.data();
+
+  try {
+    const userSnap = await getDoc(doc(db, "aventureros", user.uid));
+    if (userSnap.exists()) {
+      userDataActual = userSnap.data();
+    }
+  } catch (err) {
+    console.warn("Aviso al cargar datos del aventurero en la taberna:", err);
   }
 
   inicializarTabs();
-  
-  // Comprobar si venimos con un parámetro específico de reto o libro desde otra vista
+
   const urlParams = new URLSearchParams(window.location.search);
-  const seccionUrl = urlParams.get('seccion');
-  if (seccionUrl) {
+  const seccionUrl = urlParams.get("seccion");
+  if (seccionUrl === "retos" || seccionUrl === "misiones") {
     seccionActiva = seccionUrl;
-    document.querySelectorAll(".btn-tab-foro").forEach(b => {
+    document.querySelectorAll(".btn-tab-foro").forEach((b) => {
       b.classList.toggle("activo", b.getAttribute("data-seccion") === seccionActiva);
     });
   }
@@ -47,26 +72,30 @@ onAuthStateChanged(auth, async (user) => {
 
 function inicializarTabs() {
   const botones = document.querySelectorAll(".btn-tab-foro");
-  botones.forEach(btn => {
+  botones.forEach((btn) => {
+    if (btn.dataset.tabForoBound === "true") return;
+    btn.dataset.tabForoBound = "true";
+
     btn.addEventListener("click", () => {
-      botones.forEach(b => b.classList.remove("activo"));
+      botones.forEach((b) => b.classList.remove("activo"));
       btn.classList.add("activo");
-      seccionActiva = btn.getAttribute("data-seccion");
+      seccionActiva = btn.getAttribute("data-seccion") || "retos";
       cargarHilosTaberna(seccionActiva);
     });
   });
 }
 
-export async function asegurarHiloTaberna(userId, datosLibro, tipoSeccion = 'retos') {
+export async function asegurarHiloTaberna(userId, datosLibro = {}, tipoSeccion = "retos") {
   try {
-    const hiloId = `hilo_${(datosLibro.id || datosLibro.titulo).toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '_')}`;
+    const baseSlug = crearSlugSeguro(datosLibro.id || datosLibro.titulo || "obra");
+    const hiloId = `hilo_${baseSlug || "obra"}`;
     const hiloRef = doc(db, "taberna_hilos", hiloId);
     const snap = await getDoc(hiloRef);
-    
+
     if (!snap.exists()) {
       await setDoc(hiloRef, {
-        tipo: tipoSeccion, // 'retos' o 'misiones'
-        tituloLibro: datosLibro.titulo,
+        tipo: tipoSeccion,
+        tituloLibro: datosLibro.titulo || "Obra sin título",
         autor: datosLibro.autor || "Desconocido",
         portadaUrl: datosLibro.portadaUrl || "",
         creadorHiloId: userId,
@@ -85,14 +114,12 @@ async function cargarHilosTaberna(tipoSeccion) {
   contenedor.innerHTML = `<p style="text-align: center; font-style: italic; color: #f3e5ab;">Consultando los anales del foro en la Taberna...</p>`;
 
   try {
-    const querySnapshot = await getDocs(collection(db, "taberna_hilos"));
+    const q = query(collection(db, "taberna_hilos"), where("tipo", "==", tipoSeccion));
+    const querySnapshot = await getDocs(q);
     const hilos = [];
 
-    querySnapshot.forEach(docSnap => {
-      const data = docSnap.data();
-      if (data.tipo === tipoSeccion) {
-        hilos.push({ id: docSnap.id, ...data });
-      }
+    querySnapshot.forEach((docSnap) => {
+      hilos.push({ id: docSnap.id, ...docSnap.data() });
     });
 
     if (hilos.length === 0) {
@@ -105,40 +132,52 @@ async function cargarHilosTaberna(tipoSeccion) {
     }
 
     contenedor.innerHTML = "";
-    hilos.forEach(hilo => {
+    hilos.forEach((hilo) => {
       const tarjeta = document.createElement("div");
       tarjeta.className = "hilo-card";
 
-      // Calcular nota media del 1 al 10
-      const comentarios = hilo.comentarios || [];
+      const comentarios = Array.isArray(hilo.comentarios) ? hilo.comentarios : [];
       let sumaNotas = 0;
-      comentarios.forEach(c => sumaNotas += Number(c.puntuacion || 0));
+      comentarios.forEach((c) => {
+        sumaNotas += Number(c.puntuacion || 0);
+      });
       const notaMedia = comentarios.length > 0 ? (sumaNotas / comentarios.length).toFixed(1) : "Sin calificar";
+
+      const tituloSeguro = escapeHTML(hilo.tituloLibro || "Obra sin título");
+      const autorSeguro = escapeHTML(hilo.autor || "Desconocido");
+      const portadaSegura = hilo.portadaUrl ? escapeHTML(hilo.portadaUrl) : "";
 
       tarjeta.innerHTML = `
         <div style="display: flex; gap: 15px; align-items: flex-start;">
-          ${hilo.portadaUrl ? `<img src="${hilo.portadaUrl}" style="width: 70px; height: 100px; object-fit: cover; border-radius: 4px; border: 1px solid #8b5a2b;" onerror="this.style.display='none'">` : ''}
+          ${portadaSegura ? `<img src="${portadaSegura}" style="width: 70px; height: 100px; object-fit: cover; border-radius: 4px; border: 1px solid #8b5a2b;" onerror="this.style.display='none'">` : ""}
           <div style="flex-grow: 1;">
             <h3 class="hilo-titulo">
-              <span>📖 ${hilo.tituloLibro} <small style="font-size:0.8rem; color:#5c4033;">(Autor: ${hilo.autor})</small></span>
+              <span>📖 ${tituloSeguro} <small style="font-size:0.8rem; color:#5c4033;">(Autor: ${autorSeguro})</small></span>
               <span class="estrellas-badge">⭐ Media: ${notaMedia} / 10</span>
             </h3>
             <p style="font-size: 0.85rem; margin: 5px 0 15px 0; color: #5c4033; font-style: italic;">Hilo oficial de debate y reseñas de la comunidad.</p>
           </div>
         </div>
-        
+
         <div class="lista-comentarios" style="margin-top: 15px;">
           <h4 style="margin: 0 0 10px 0; font-size: 0.95rem; color: #3b2219; border-bottom: 1px solid rgba(139,90,43,0.3); padding-bottom: 4px;">💬 Opiniones de los Aventureros (${comentarios.length}):</h4>
-          ${comentarios.length === 0 ? '<p style="font-size:0.85rem; color:#5c4033; font-style:italic;">Nadie ha dejado su reseña todavía. ¡Sé el primero en puntuar y opinar!</p>' : ''}
-          ${comentarios.map(c => `
+          ${comentarios.length === 0 ? '<p style="font-size:0.85rem; color:#5c4033; font-style:italic;">Nadie ha dejado su reseña todavía. ¡Sé el primero en puntuar y opinar!</p>' : ""}
+          ${comentarios
+            .map((c) => {
+              const usuarioSeguro = escapeHTML(c.nombreUsuario || "Aventurero del Gremio");
+              const opinionSegura = escapeHTML(c.opinion || "");
+              const puntuacionSegura = Number(c.puntuacion || 0);
+              return `
             <div class="comentario-item">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                <strong style="color: #2a150c; font-size: 0.9rem;">🛡️ ${c.nombreUsuario}</strong>
-                <span class="estrellas-badge">⭐ Puntuación: ${c.puntuacion} / 10</span>
+                <strong style="color: #2a150c; font-size: 0.9rem;">🛡️ ${usuarioSeguro}</strong>
+                <span class="estrellas-badge">⭐ Puntuación: ${puntuacionSegura} / 10</span>
               </div>
-              <p style="margin: 4px 0 0 0; font-size: 0.9rem; color: #3b2219; white-space: pre-line;">${c.opinion}</p>
+              <p style="margin: 4px 0 0 0; font-size: 0.9rem; color: #3b2219; white-space: pre-line;">${opinionSegura}</p>
             </div>
-          `).join('')}
+          `;
+            })
+            .join("")}
         </div>
 
         <div class="form-comentario">
@@ -165,15 +204,18 @@ async function cargarHilosTaberna(tipoSeccion) {
 
       contenedor.appendChild(tarjeta);
     });
-
   } catch (err) {
     console.error("Error al cargar la taberna:", err);
     contenedor.innerHTML = "<p style='color: #ff6b6b; text-align: center;'>Error al invocar los murmullos de la taberna.</p>";
   }
 }
 
-// Función global para publicar la opinión
-window.enviarOpinionHilo = async function(hiloId) {
+window.enviarOpinionHilo = async function (hiloId) {
+  if (!currentUser) {
+    alert("Debes iniciar sesión para publicar en la Taberna.");
+    return;
+  }
+
   const selectNota = document.getElementById(`select-nota-${hiloId}`);
   const textOpinion = document.getElementById(`text-opinion-${hiloId}`);
 
@@ -191,8 +233,8 @@ window.enviarOpinionHilo = async function(hiloId) {
     const nuevoComentario = {
       userId: currentUser.uid,
       nombreUsuario: userDataActual.nombre || "Aventurero del Gremio",
-      puntuacion: puntuacion,
-      opinion: opinion,
+      puntuacion,
+      opinion,
       fecha: new Date().toISOString()
     };
 
@@ -202,8 +244,7 @@ window.enviarOpinionHilo = async function(hiloId) {
 
     alert("🍺 ¡Tu reseña y puntuación han quedado grabadas en el hilo de la Taberna!");
     textOpinion.value = "";
-    cargarHilosTaberna(seccionActiva);
-
+    await cargarHilosTaberna(seccionActiva);
   } catch (err) {
     console.error("Error al publicar opinión:", err);
     alert("No se pudo registrar tu opinión en el foro.");
