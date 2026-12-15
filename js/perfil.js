@@ -1122,11 +1122,3 @@ function renderizarMochilaYSeguidores(dataAventurero) {
     }
   }
 }
-
-await renderizarMercado({
-  container: document.getElementById("mercadoContenedor"),
-  usuario: datosPerfilActual,
-  onActualizacionPerfil: async () => {
-    await cargarPerfil(); // Tu función existente para refrescar perfil/mochila
-  }
-});
