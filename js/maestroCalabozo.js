@@ -9,26 +9,82 @@ function barajarOpciones(opciones = []) {
   return copia;
 }
 
+function normalizarObjetoRecompensa(obj) {
+  if (!obj) return null;
+  const nombreNormalizado = String(obj.nombre || obj.titulo || obj.name || "Artefacto Mágico").trim();
+  return {
+    ...obj,
+    nombre: nombreNormalizado
+  };
+}
+
+function normalizarSeguidorRecompensa(seg, origen = "") {
+  if (!seg) return null;
+  const nombreNormalizado = String(seg.nombre || seg.titulo || seg.name || "Compañero").trim();
+  return {
+    ...seg,
+    nombre: nombreNormalizado,
+    origen
+  };
+}
+
+function asegurarOpcionesValidas(opciones = [], tituloLibro = "", autorLibro = "", tipo = "combate") {
+  if (!Array.isArray(opciones) || opciones.length === 0) {
+    return generarEncuentroLocalVariado(tituloLibro, autorLibro, tipo).opciones;
+  }
+
+  const limpias = opciones.slice(0, 3).map((op, idx) => ({
+    texto: String(op?.texto || `Opción ${idx + 1}`).trim(),
+    esCorrecta: Boolean(op?.esCorrecta),
+    resultado: String(op?.resultado || "El eco de tu decisión resuena en la sala.").trim()
+  }));
+
+  while (limpias.length < 3) {
+    limpias.push({
+      texto: "Avanzar con cautela evaluando el entorno.",
+      esCorrecta: false,
+      resultado: "Mides el terreno antes de dar el siguiente paso."
+    });
+  }
+
+  const indicesCorrectos = limpias
+    .map((op, idx) => (op.esCorrecta ? idx : -1))
+    .filter((idx) => idx !== -1);
+
+  if (indicesCorrectos.length === 0) {
+    limpias[0].esCorrecta = true;
+  } else if (indicesCorrectos.length > 1) {
+    const primero = indicesCorrectos[0];
+    limpias.forEach((op, idx) => {
+      op.esCorrecta = idx === primero;
+    });
+  }
+
+  return limpias;
+}
+
 export async function generarEnfrentamientoFinal(tituloLibro, autorLibro, generoLibro) {
   // 1. Decidir aleatoriamente si el encuentro es un "combate" contra un Final Boss o un "acertijo"
   const tipoEncuentroAleatorio = Math.random() < 0.5 ? "combate" : "acertijo";
 
   // 2. Generar la estructura del encuentro (por el Worker o por respaldo local)
   const encuentro = await obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, tipoEncuentroAleatorio);
+  const tipoFinal = encuentro?.tipo || tipoEncuentroAleatorio;
+  const opcionesValidadas = asegurarOpcionesValidas(encuentro?.opciones, tituloLibro, autorLibro, tipoFinal);
 
   // 3. 🎲 TRAMO DE PROBABILIDADES DE BOTÍN (LOOT TABLE)
   const tiradaBotin = Math.random() * 100;
-  let objetoRecompensa = null;
+  let objetoCrudo = null;
 
   if (tiradaBotin < 5) {
-    const legendarios = BANCO_OBJETOS_MAGICOS.filter(o => o.rareza === "Legendaria");
-    objetoRecompensa = legendarios[Math.floor(Math.random() * legendarios.length)] || null;
+    const legendarios = BANCO_OBJETOS_MAGICOS.filter((o) => o.rareza === "Legendaria");
+    objetoCrudo = legendarios[Math.floor(Math.random() * legendarios.length)] || null;
   } else if (tiradaBotin < 20) {
-    const raros = BANCO_OBJETOS_MAGICOS.filter(o => o.rareza === "Rara");
-    objetoRecompensa = raros[Math.floor(Math.random() * raros.length)] || null;
+    const raros = BANCO_OBJETOS_MAGICOS.filter((o) => o.rareza === "Rara");
+    objetoCrudo = raros[Math.floor(Math.random() * raros.length)] || null;
   } else if (tiradaBotin < 50) {
-    const comunes = BANCO_OBJETOS_MAGICOS.filter(o => o.rareza === "Común");
-    objetoRecompensa = comunes[Math.floor(Math.random() * comunes.length)] || null;
+    const comunes = BANCO_OBJETOS_MAGICOS.filter((o) => o.rareza === "Común");
+    objetoCrudo = comunes[Math.floor(Math.random() * comunes.length)] || null;
   }
 
   // 4. 👥 TRAMO DE PROBABILIDAD DE SEGUIDORES (20% Independiente)
@@ -37,16 +93,14 @@ export async function generarEnfrentamientoFinal(tituloLibro, autorLibro, genero
 
   if (tiradaSeguidor < 20) {
     const seguidorAleatorio = BANCO_SEGUIDORES[Math.floor(Math.random() * BANCO_SEGUIDORES.length)];
-    seguidorRecompensa = {
-      ...seguidorAleatorio,
-      origen: tituloLibro
-    };
+    seguidorRecompensa = normalizarSeguidorRecompensa(seguidorAleatorio, tituloLibro);
   }
 
   return {
     ...encuentro,
-    opciones: barajarOpciones(encuentro.opciones || []),
-    recompensaObjeto: objetoRecompensa,
+    tipo: tipoFinal,
+    opciones: barajarOpciones(opcionesValidadas),
+    recompensaObjeto: normalizarObjetoRecompensa(objetoCrudo),
     seguidorDesbloqueado: seguidorRecompensa
   };
 }
@@ -262,7 +316,7 @@ function generarEncuentroLocalVariado(tituloLibro, autorLibro, tipo) {
         opciones: [
           { texto: "Elegir la máscara de expresión más exagerada.", esCorrecta: false, resultado: "La máscara emite un eco grave que te desorienta." },
           { texto: "Elegir la máscara serena que guarda coherencia con la prueba.", esCorrecta: true, resultado: "El gesto sereno abre el paso sin contratiempos." },
-          { texto: "Arrancar la máscara del muro.", esCorrecta: false, "resultado": "La piedra cede bruscamente y te hace trastabillar." }
+          { texto: "Arrancar la máscara del muro.", esCorrecta: false, resultado: "La piedra cede bruscamente y te hace trastabillar." }
         ]
       },
       {
