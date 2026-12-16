@@ -137,13 +137,25 @@ async function obtenerResumenDungeonMaster(reto) {
     const resp = await fetch(WORKER_IA_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt })
+      body: JSON.stringify({
+        prompt,
+        tituloLibro: titulo,
+        autorLibro: reto?.autor || "Desconocido",
+        generoLibro: reto?.genero || "No especificado"
+      })
     });
 
     if (!resp.ok) return fallback;
 
     const data = await resp.json();
-    const texto = (data?.respuesta || data?.text || data?.response || data?.resultado || "").trim();
+    const texto = (
+      data?.resumen ||
+      data?.respuesta ||
+      data?.text ||
+      data?.response ||
+      data?.resultado ||
+      ""
+    ).trim();
     if (!texto) return fallback;
 
     try {
@@ -151,7 +163,12 @@ async function obtenerResumenDungeonMaster(reto) {
     } catch (_) {}
 
     if (reto?.id) {
-      await updateDoc(doc(db, "retos", reto.id), { resumenDM: texto }).catch(() => {});
+      try {
+        await updateDoc(doc(db, "retos", reto.id), { resumenDM: texto });
+        reto.resumenDM = texto;
+      } catch (errWrite) {
+        console.warn("[retos.js] No se pudo guardar resumenDM en Firestore:", errWrite);
+      }
     }
 
     return texto;
@@ -233,9 +250,24 @@ async function cargarYRenderizarRetos() {
     const esAceptadoActual = retosAceptados.includes(retoActual.id);
     const esCompletadoActual = retosCompletados.includes(retoActual.id);
 
-    //const resumenFinal = retoActual.resumenObra || obtenerResumenGemini(retoActual.libro || retoActual.titulo);
+    //const resumenFinal = retoActual.resumenObra || obtenerResumenGemini(retoActual.libro || retoActual.titulo); //original
 
-    const resumenFinal = await obtenerResumenDungeonMaster(retoActual);
+    //const resumenFinal = await obtenerResumenDungeonMaster(retoActual); //anterior
+
+const claveCacheActual = `gremio_dm_resumen_${retoActual.id || (retoActual.libro || retoActual.titulo || "").toLowerCase().trim()}`;
+    let resumenInicial = retoActual.resumenDM || retoActual.resumenObra || "";
+    if (!resumenInicial) {
+      try {
+        resumenInicial = sessionStorage.getItem(claveCacheActual) || "";
+      } catch (_) {}
+    }
+    const resumenFinal = resumenInicial || obtenerResumenFallback(retoActual.libro || retoActual.titulo);
+
+
+
+
+
+
 
     const autor = retoActual.autor || "Desconocido";
     const genero = retoActual.genero || "No especificado";
@@ -351,6 +383,15 @@ async function cargarYRenderizarRetos() {
           btnTerminar.onclick = (e) => terminarReto(retoActual.id, recompensaPuntos, e.currentTarget);
         }
       }
+    }
+
+    if (!retoActual.resumenDM) {
+      obtenerResumenDungeonMaster(retoActual).then((resumenIA) => {
+        const elResumen = contenedorActual?.querySelector(".bloque-resumen p");
+        if (elResumen && resumenIA) {
+          elResumen.textContent = resumenIA;
+        }
+      });
     }
 
     const contenedorPasados = document.getElementById("contenedor-retos-pasados");
