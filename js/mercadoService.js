@@ -9,7 +9,7 @@ import {
   where,
   runTransaction,
   serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 import { calcularPrecioMercado, calcularPrecioTendero } from "./mercadoData.js";
 
@@ -50,6 +50,7 @@ function clonarObjetoLimpio(item) {
  * Lista todos los objetos disponibles actualmente en el escaparate del mercado.
  */
 export async function listarObjetosMercado() {
+
   const q = query(
     collection(db, COLECCION_MERCADO),
     where("estado", "==", "disponible")

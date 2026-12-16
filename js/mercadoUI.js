@@ -41,6 +41,7 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
     try {
       listados = await listarObjetosMercado();
     } catch (err) {
+      console.error("Error al listar mercado:", err.code, err.message, err);
       errorCarga = err?.message || "No se pudo cargar el escaparate.";
     }
 
