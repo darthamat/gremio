@@ -14,7 +14,7 @@ import { db } from "./firebase-config.js";
 import { calcularPrecioMercado, calcularPrecioTendero } from "./mercadoData.js";
 
 export const COLECCION_MERCADO = "mercado_objetos";
-export const COLECCION_PERFILES = "perfiles";
+export const COLECCION_PERFILES = "aventureros";
 
 function extraerSaldoMarcapaginas(perfilData = {}) {
   if (typeof perfilData.marcapaginas === "number") return perfilData.marcapaginas;
