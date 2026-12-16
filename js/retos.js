@@ -26,6 +26,7 @@ let usuarioSesionId = null;
 let ejecucionEnProceso = false; // 🛡️ Banderola anti-doble clic
 
 const DEFAULT_COVER_URL = "https://via.placeholder.com/150x220?text=Sin+Portada";
+const WORKER_IA_URL = "https://resumidor.darthamat.workers.dev";
 
 function parsearFecha(valorFecha) {
   if (!valorFecha) return null;
@@ -87,22 +88,77 @@ function generarIdUnicoLibro(tituloBase, idRetoOriginal) {
   return `${textoLimpio}_${sufijo}`;
 }
 
-function obtenerResumenGemini(tituloLibro) {
-  if (!tituloLibro) return "Resumen no disponible en los pergaminos de la biblioteca.";
+function obtenerResumenFallback(tituloLibro) {
+  if (!tituloLibro) return "El portal permanece velado; aún no hay crónicas sobre este tomo.";
   const tituloNormalizado = tituloLibro.toLowerCase().trim();
 
   const resumenes = {
-    "una novela de ajedrez": "Novela de ficción histórica escrita por Stefan Zweig. Ambientada en la Viena de principios del siglo XX, narra la historia de un joven prodigio del ajedrez.",
-    "don quijote": "Obra cumbre de la literatura española. Sigue las aventuras de Alonso Quijano, un hidalgo que decide convertirse en caballero andante.",
-    "el hobbit": "Novela fantástica de J.R.R. Tolkien sobre Bilbo Bolsón y un viaje extraordinario para recuperar un tesoro.",
-    "1984": "Distopía política de George Orwell sobre una sociedad dominada por el Gran Hermano."
+    "una novela de ajedrez": "Un portal se abre hacia una Viena de principios del siglo XX donde el tablero oculta batallas de ingenio y obsesión. Los exploradores deberán adentrarse en sus salones, resistir las sombras de la mente y reclamar el dominio de la partida para el Gremio.",
+    "don quijote": "Las llanuras de La Mancha aguardan tras el umbral: un reino donde la caballería y la locura miden fuerzas. Cruzad sus caminos, enfrentad los molinos y gigantes que amenazan la cordura del viaje y conquistad su leyenda para el Gremio.",
+    "el hobbit": "Se alza el portal hacia tierras salvajes y montañas ancestrales custodiadas por bestias codiciosas. Recorred la senda, expulsad las amenazas de la oscuridad y traed de vuelta la conquista de la obra para el Gremio.",
+    "1984": "El umbral conduce a una metrópolis opresiva vigilada por ojos implacables. Infiltraos en sus calles, desafiad las amenazas que aplastan la libertad y conquistad su memoria para el Gremio."
   };
 
   for (const [clave, resumen] of Object.entries(resumenes)) {
     if (tituloNormalizado.includes(clave)) return resumen;
   }
 
-  return `Una notable obra titulada "${tituloLibro}" seleccionada por el Gremio para ser leída y analizada.`;
+  return `Un nuevo portal se abre hacia "${tituloLibro}". Adentraos en sus páginas, expulsad las amenazas que acechan en su interior y conquistad este mundo para el Gremio.`;
+}
+
+async function obtenerResumenDungeonMaster(reto) {
+  const titulo = reto?.libro || reto?.titulo || "";
+  if (!titulo) return "El portal permanece velado en los archivos del Gremio.";
+  if (reto?.resumenDM) return reto.resumenDM;
+  if (reto?.resumenObra) return reto.resumenObra;
+
+  const claveCache = `gremio_dm_resumen_${reto?.id || titulo.toLowerCase().trim()}`;
+  try {
+    const cached = sessionStorage.getItem(claveCache);
+    if (cached) return cached;
+  } catch (_) {}
+
+  const fallback = obtenerResumenFallback(titulo);
+  if (!WORKER_IA_URL || WORKER_IA_URL.includes("TU-WORKER")) {
+    return fallback;
+  }
+
+  const prompt = [
+    "Actúa como el Dungeon Master del Gremio de Exploradores (un gremio literario de fantasía).",
+    "Redacta una breve introducción del reto de lectura en 1 o 2 párrafos (máximo 110 palabras) en español.",
+    "Presenta el libro como un PORTAL hacia su mundo: anima a los aventureros a explorarlo, expulsar las amenazas que lo acechan y conquistarlo para el Gremio.",
+    "REGLA ESTRICTA: CERO SPOILERS. No reveles finales, giros argumentales ni desenlaces.",
+    `Libro: "${titulo}"`,
+    `Autor: "${reto?.autor || "Desconocido"}"`,
+    `Reino/Género: "${reto?.genero || "No especificado"}"`
+  ].join("\n");
+
+  try {
+    const resp = await fetch(WORKER_IA_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt })
+    });
+
+    if (!resp.ok) return fallback;
+
+    const data = await resp.json();
+    const texto = (data?.respuesta || data?.text || data?.response || data?.resultado || "").trim();
+    if (!texto) return fallback;
+
+    try {
+      sessionStorage.setItem(claveCache, texto);
+    } catch (_) {}
+
+    if (reto?.id) {
+      await updateDoc(doc(db, "retos", reto.id), { resumenDM: texto }).catch(() => {});
+    }
+
+    return texto;
+  } catch (err) {
+    console.warn("[retos.js] Fallo al invocar al Dungeon Master IA, usando crónica de respaldo:", err);
+    return fallback;
+  }
 }
 
 async function obtenerBiografiaAutor(nombreAutor) {
@@ -177,7 +233,10 @@ async function cargarYRenderizarRetos() {
     const esAceptadoActual = retosAceptados.includes(retoActual.id);
     const esCompletadoActual = retosCompletados.includes(retoActual.id);
 
-    const resumenFinal = retoActual.resumenObra || obtenerResumenGemini(retoActual.libro || retoActual.titulo);
+    //const resumenFinal = retoActual.resumenObra || obtenerResumenGemini(retoActual.libro || retoActual.titulo);
+
+    const resumenFinal = await obtenerResumenDungeonMaster(retoActual);
+
     const autor = retoActual.autor || "Desconocido";
     const genero = retoActual.genero || "No especificado";
     const paginas = retoActual.paginas || "N/A";
