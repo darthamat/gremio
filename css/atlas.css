@@ -272,3 +272,28 @@
   background-color: #5a3818;
   box-shadow: 0 0 10px rgba(139, 90, 43, 0.5);
 }
+
+@keyframes pulsoHexLunaMaldita {
+  0%, 100% {
+    filter: brightness(1.08) drop-shadow(0 0 4px rgba(224, 184, 40, 0.55));
+  }
+  50% {
+    filter: brightness(1.28) drop-shadow(0 0 10px rgba(242, 206, 65, 0.92));
+  }
+}
+
+/* Tiñe el propio polígono hexagonal de amarillo luna maldita */
+.hexagono.hex-luna-maldita::before {
+  background-color: #d4aa1c !important;
+  animation: pulsoHexLunaMaldita 3.6s ease-in-out infinite;
+}
+
+.hexagono.hex-luna-maldita:hover::before {
+  transform: scale(1.1);
+  filter: brightness(1.38) drop-shadow(0 0 12px rgba(242, 206, 65, 1));
+}
+
+.hexagono.hex-luna-maldita .hex-nodo-central {
+  background-color: #fff3b0 !important;
+  box-shadow: 0 0 10px #f2ce41;
+}

@@ -9,6 +9,8 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 
+import { normalizarReinoParaHexAtlas } from "./eventoRake.js";
+
 const auth = getAuth(app);
 const db = getFirestore(app);
 
@@ -160,6 +162,8 @@ async function renderizarMapaHex(uid) {
       }
     });
 
+    const estadoRake = await obtenerEstadoReconquistaRake();
+
     const { filas, cols } = calcularDimensionesTablero(lecturasGlobales.length);
     const matriz = Array.from({ length: filas }, () => Array(cols).fill(null));
 
@@ -199,12 +203,24 @@ async function renderizarMapaHex(uid) {
 
         const datosCelda = matriz[f][c];
 
-        if (datosCelda) {
+   if (datosCelda) {
           hexDiv.classList.add(`hex-${datosCelda.generoKey}`);
           if (datosCelda.esReto) hexDiv.classList.add("hex-es-reto");
 
+          const esReinoReconquistado =
+            Boolean(estadoRake?.activo) &&
+            datosCelda.generoKey === estadoRake.generoKeyObjetivo;
+
+          if (esReinoReconquistado) {
+            hexDiv.classList.add("hex-luna-maldita");
+          }
+
           const nodoCentral = document.createElement("div");
           nodoCentral.classList.add("hex-nodo-central");
+
+          const lineaMaldito = esReinoReconquistado
+            ? `<br><span style="color:#e5c454;">🌑 Reconquistado · Amarillo Luna Maldita (${estadoRake.reinoNombre})</span>`
+            : "";
 
           const tooltip = document.createElement("div");
           tooltip.classList.add("tooltip-text");
@@ -212,12 +228,12 @@ async function renderizarMapaHex(uid) {
             <strong>📖 ${datosCelda.titulo}</strong> ${datosCelda.esReto ? "🛡️ (Reto del Gremio)" : ""}<br>
             <em>Cronista: ${datosCelda.autor}</em><br>
             <em>Pionero: ${datosCelda.primerLector}</em><br>
-            📄 <strong>${datosCelda.paginas} páginas</strong>
+            📄 <strong>${datosCelda.paginas} páginas</strong>${lineaMaldito}
           `;
 
           hexDiv.appendChild(nodoCentral);
           hexDiv.appendChild(tooltip);
-        } else {
+        }else {
           hexDiv.classList.add("hex-vacio");
           const tooltipVacio = document.createElement("div");
           tooltipVacio.classList.add("tooltip-text");
@@ -232,5 +248,27 @@ async function renderizarMapaHex(uid) {
     }
   } catch (error) {
     console.error("Error al cargar el Atlas Hexagonal:", error);
+  }
+}
+
+async function obtenerEstadoReconquistaRake() {
+  try {
+    const snap = await getDoc(doc(db, "mundoEstado", "arco_anomander_rake"));
+    if (!snap.exists()) return null;
+    const data = snap.data() || {};
+    if (!data.activo) return null;
+
+    const reinoBase = data.reinoObjetivoId || data.reinoObjetivoNombre || "";
+    const generoKeyObjetivo = normalizarReinoParaHexAtlas(reinoBase);
+
+    return {
+      activo: true,
+      faseActual: Number(data.faseActual) || 1,
+      reinoNombre: data.reinoObjetivoNombre || reinoBase || "Territorio",
+      generoKeyObjetivo
+    };
+  } catch (err) {
+    console.warn("No se pudo leer el estado de reconquista de Engendro de Luna:", err);
+    return null;
   }
 }

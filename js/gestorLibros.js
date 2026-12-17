@@ -1,4 +1,3 @@
-// js/gestorLibros.js
 import {
   getFirestore,
   doc,
@@ -34,7 +33,7 @@ const COLORES_GENERO_LOMO = {
   "default": "#8b263e"
 };
 
-const DEFAULT_COVER_URL = "https://via.placeholder.com/150x220?text=Sin+Portada";
+const DEFAULT_COVER_URL = "https://placehold.co/150x220/1e1e2f/f39c12?text=Sin+Portada";
 
 function obtenerNombreItem(item, fallback = "Elemento") {
   if (!item || typeof item !== "object") return fallback;
@@ -91,11 +90,12 @@ function calcularRecompensasConObjetos({
   xpBase = 0,
   marcapaginasBase = 0
 }) {
-  const mochila = Array.isArray(userData?.mochila) && userData.mochila.length > 0
-    ? userData.mochila
-    : Array.isArray(userData?.objetosMagicos)
-    ? userData.objetosMagicos
-    : [];
+  const mochila =
+    Array.isArray(userData?.mochila) && userData.mochila.length > 0
+      ? userData.mochila
+      : Array.isArray(userData?.objetosMagicos)
+      ? userData.objetosMagicos
+      : [];
 
   const bonos = calcularBonosObjetosEnLectura(mochila, {
     genero,
@@ -126,6 +126,7 @@ async function actualizarAtlasGenero(userId, genero, tituloLibro, sumarLibro = t
   const payload = {
     genero,
     ultimoLibro: tituloLibro,
+    ultimoLibroTitulo: tituloLibro,
     ultimaActualizacion: serverTimestamp()
   };
 
@@ -141,19 +142,20 @@ async function persistirLibroEnBibliotecaYPerfil(
   datosLibro,
   { esReto = false, retoId = null, esMisionSecundaria = false, sumarContadores = true }
 ) {
-  const libroId = datosLibro.id || generarIdLibro(datosLibro);
+  const titulo = datosLibro.titulo || datosLibro.libro || "Libro sin título";
+  const libroId = datosLibro.id || generarIdLibro({ ...datosLibro, titulo });
   const genero = datosLibro.genero || "Fantasía";
   const generoNorm = normalizarClave(genero);
   const paginas = Number(datosLibro.paginas) || 0;
   const portada = datosLibro.portadaUrl || datosLibro.portada || DEFAULT_COVER_URL;
-  const colorLomo = datosLibro.colorLomo || COLORES_GENERO_LOMO[generoNorm] || COLORES_GENERO_LOMO.default;
-  const titulo = datosLibro.titulo || datosLibro.libro || "Libro sin título";
+  const colorLomo =
+    datosLibro.colorLomo || COLORES_GENERO_LOMO[generoNorm] || COLORES_GENERO_LOMO.default;
   const autor = datosLibro.autor || "Desconocido";
 
   const miLibroRef = doc(db, "aventureros", userId, "misLibros", libroId);
   const miLibroSnap = await getDoc(miLibroRef);
-  const yaTeníaLibro = miLibroSnap.exists();
-  const aplicarIncremento = Boolean(sumarContadores) && !yaTeníaLibro;
+  const yaTeniaLibro = miLibroSnap.exists();
+  const aplicarIncremento = Boolean(sumarContadores) && !yaTeniaLibro;
 
   const libroRef = doc(db, "biblioteca", libroId);
   const libroSnap = await getDoc(libroRef);
@@ -163,6 +165,7 @@ async function persistirLibroEnBibliotecaYPerfil(
     libroSnap.data().lectores.includes(userId);
 
   const datosGlobal = {
+    id: libroId,
     titulo,
     autor,
     portadaUrl: portada,
@@ -339,13 +342,16 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
       }
 
       if (encuentro?.seguidorDesbloqueado) {
-        const fichaSeg = buscarFichaBancoSeguidor(encuentro.seguidorDesbloqueado) || encuentro.seguidorDesbloqueado;
+        const fichaSeg =
+          buscarFichaBancoSeguidor(encuentro.seguidorDesbloqueado) || encuentro.seguidorDesbloqueado;
         const nombreSeg = obtenerNombreItem(fichaSeg, "Compañero");
         const yaExiste = seguidoresActuales.some(
           (s) => normalizarClave(obtenerNombreItem(s, "")) === normalizarClave(nombreSeg)
         );
         if (!yaExiste) {
-          const frasesSeg = Array.isArray(fichaSeg.frasesFinalLectura) ? fichaSeg.frasesFinalLectura : undefined;
+          const frasesSeg = Array.isArray(fichaSeg.frasesFinalLectura)
+            ? fichaSeg.frasesFinalLectura
+            : undefined;
           seguidoresActuales.push({
             id: fichaSeg.id || encuentro.seguidorDesbloqueado.id || null,
             nombre: nombreSeg,
@@ -396,7 +402,9 @@ export async function crearMisionSecundaria(userId, datosMision = {}) {
     const portada = datosMision.portadaUrl || datosMision.portada || DEFAULT_COVER_URL;
 
     const userSnap = await getDoc(doc(db, "aventureros", userId));
-    const nombreCreador = userSnap.exists() ? userSnap.data().nombre || "Un Aventurero" : "Un Aventurero";
+    const nombreCreador = userSnap.exists()
+      ? userSnap.data().nombre || "Un Aventurero"
+      : "Un Aventurero";
 
     const nuevaMisionRef = await addDoc(collection(db, "misionesSecundarias"), {
       titulo,
@@ -408,7 +416,8 @@ export async function crearMisionSecundaria(userId, datosMision = {}) {
       creadorNombre: nombreCreador,
       creadorId: userId,
       activa: true,
-      mensajeProponente: datosMision.proclama || `¡Aventureros! Os convoco a explorar el reino de ${titulo}.`,
+      mensajeProponente:
+        datosMision.proclama || `¡Aventureros! Os convoco a explorar el reino de ${titulo}.`,
       usuariosAceptaron: [userId],
       usuariosCompletaron: esCompletadaDirecta ? [userId] : [],
       fechaCreacion: serverTimestamp()

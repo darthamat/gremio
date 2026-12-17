@@ -5,11 +5,18 @@ import {
   collection,
   getDocs
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import {
+  evaluarEventoRakeSiCorresponde,
+  extraerNumeroTemporada,
+  generarCronicaRakeDesdeWorker
+} from "./eventoRake.js";
 
 const MESES_ES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
 ];
+
+let claveEventoRakeEvaluadaEnSesion = null;
 
 /**
  * Obtiene los datos de la temporada y episodio actual.
@@ -79,14 +86,47 @@ export async function obtenerEstadoTemporadaActual(db) {
   };
 }
 
+async function dispararEventoRakeEpisodio6(userId, estado) {
+  const numTemporada = extraerNumeroTemporada(estado);
+  const numEpisodio = Number(estado?.episodioNumero);
+
+  if (!userId || numEpisodio !== 6 || numTemporada < 1 || numTemporada > 3) {
+    return;
+  }
+
+  const claveSesion = `${userId}_t${numTemporada}_ep${numEpisodio}`;
+  if (claveEventoRakeEvaluadaEnSesion === claveSesion) {
+    return;
+  }
+  claveEventoRakeEvaluadaEnSesion = claveSesion;
+
+  try {
+  await evaluarEventoRakeSiCorresponde({
+      userId,
+      temporada: numTemporada,
+      episodio: numEpisodio,
+      imagenUrl: "./assets/images/Gardens1.jpg",
+      generarCronicaFn: (ctx) =>
+        generarCronicaRakeDesdeWorker({
+          ...ctx,
+          tituloObra: estado?.tituloEpisodio || ""
+        })
+    });
+  } catch (err) {
+    console.warn("No se pudo evaluar el evento de Engendro de Luna en episodio 6:", err);
+  }
+}
+
 /**
  * Muestra el modal de bienvenida solo si el usuario aún no ha visto
- * la introducción de la temporada activa.
+ * la introducción de la temporada activa, y evalúa el hito de Engendro de Luna
+ * cuando se encuentra en el episodio 6 de las temporadas 1, 2 o 3.
  */
 export async function comprobarBienvenidaTemporada(db, userId, userData = {}) {
   const estado = await obtenerEstadoTemporadaActual(db);
 
   if (userData.temporadaBienvenidaVista === estado.temporadaId) {
+    await dispararEventoRakeEpisodio6(userId, estado);
     return estado;
   }
 
@@ -98,6 +138,7 @@ export async function comprobarBienvenidaTemporada(db, userId, userData = {}) {
   const btnAceptar = document.getElementById("btn-aceptar-bienvenida-temporada");
 
   if (!modal || !btnAceptar) {
+    await dispararEventoRakeEpisodio6(userId, estado);
     return estado;
   }
 
@@ -130,6 +171,7 @@ export async function comprobarBienvenidaTemporada(db, userId, userData = {}) {
         console.error("No se pudo guardar temporadaBienvenidaVista:", err);
       } finally {
         modal.classList.add("oculto");
+        await dispararEventoRakeEpisodio6(userId, estado);
       }
     },
     { once: true }
