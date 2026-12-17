@@ -1,5 +1,33 @@
 import { BANCO_OBJETOS_MAGICOS, BANCO_SEGUIDORES } from "./objetosData.js";
 
+const WORKER_CALABOZO_URL = "https://dungeonmaster.darthamat.workers.dev";
+
+async function fetchWorkerConReintentos(url, opciones, maxReintentos = 2) {
+  let ultimaResp = null;
+  let ultimoError = null;
+
+  for (let intento = 0; intento <= maxReintentos; intento++) {
+    try {
+      const resp = await fetch(url, opciones);
+      ultimaResp = resp;
+
+      if (resp.ok || (resp.status !== 503 && resp.status !== 429)) {
+        return resp;
+      }
+    } catch (err) {
+      ultimoError = err;
+    }
+
+    if (intento < maxReintentos) {
+      const esperaMs = 800 * (intento + 1); // 800ms, 1600ms
+      await new Promise((resolve) => setTimeout(resolve, esperaMs));
+    }
+  }
+
+  if (ultimaResp) return ultimaResp;
+  throw ultimoError || new Error("Error de red al contactar con el Worker.");
+}
+
 function barajarOpciones(opciones = []) {
   const copia = [...opciones];
   for (let i = copia.length - 1; i > 0; i--) {
@@ -131,11 +159,15 @@ async function obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, 
   `;
 
   try {
-    const response = await fetch("https://dungeonmaster.darthamat.workers.dev", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, tituloLibro, autorLibro, generoLibro, tipoDeseado })
-    });
+    const response = await fetchWorkerConReintentos(
+      WORKER_CALABOZO_URL,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, tituloLibro, autorLibro, generoLibro, tipoDeseado })
+      },
+      2
+    );
 
     if (!response.ok) throw new Error(`Error HTTP del Worker: ${response.status}`);
 
