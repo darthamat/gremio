@@ -11,6 +11,7 @@ import {
   where,
   getDocs,
   arrayUnion,
+  arrayRemove,
   increment
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
@@ -684,10 +685,10 @@ async function resolverFinalizacionLectura({
     seguidores: nuevosSeguidores
   };
 
-  if (!yaLeidoEnMisLibros) {
-    updatesUsuario.paginasLeidas = increment(paginas);
-    updatesUsuario.librosCompletados = increment(1);
-  }
+  //if (!yaLeidoEnMisLibros) {
+   // updatesUsuario.paginasLeidas = increment(paginas);
+   // updatesUsuario.librosCompletados = increment(1);
+ // }
 
   await updateDoc(userRef, updatesUsuario);
 
@@ -782,16 +783,16 @@ async function eliminarMisionLocal(index) {
   try {
     const actualizacionesFirestore = {};
 
-    if (esTerminada) {
+ if (esTerminada) {
       const paginas = Number(mision.paginas) || 0;
-      actualizacionesFirestore.paginasLeidas = increment(-paginas);
-      actualizacionesFirestore.librosCompletados = increment(-1);
-
       const libroId = mision.libroId || crearSlugLibro(mision.titulo || "exploracion", mision.autor || "");
-      try {
-        await deleteDoc(doc(db, `aventureros/${currentUserId}/misLibros`, libroId));
-      } catch (errClean) {
-        console.warn("Aviso al limpiar misLibros:", errClean);
+      const miLibroRef = doc(db, `aventureros/${currentUserId}/misLibros`, libroId);
+      const miLibroSnap = await getDoc(miLibroRef);
+
+      if (miLibroSnap.exists()) {
+        actualizacionesFirestore.paginasLeidas = increment(-paginas);
+        actualizacionesFirestore.librosCompletados = increment(-1);
+        await deleteDoc(miLibroRef);
       }
     }
 
@@ -908,12 +909,18 @@ function crearTarjetaMisionRPG(id, data, userId, esCreador, yaCompleto) {
 
   const divAcciones = tarjeta.querySelector(`#acciones-rpg-${id}`);
 
-  if (!yaCompleto) {
+if (!yaCompleto) {
     const btnTerminar = document.createElement("button");
     btnTerminar.className = "btn-rpg-accion btn-rpg-terminar";
     btnTerminar.innerHTML = "🏁 Terminar";
     btnTerminar.onclick = () => completarMisionDesdePerfil(id, data, userId);
     divAcciones.appendChild(btnTerminar);
+
+    const btnAbandonar = document.createElement("button");
+    btnAbandonar.className = "btn-rpg-accion btn-rpg-eliminar";
+    btnAbandonar.innerHTML = "🏳️ Abandonar";
+    btnAbandonar.onclick = () => abandonarMisionSecundariaPerfil(id, data.titulo, userId);
+    divAcciones.appendChild(btnAbandonar);
   }
 
   if (esCreador) {
@@ -983,6 +990,28 @@ async function eliminarMisionSecundariaPerfil(id) {
   } catch (err) {
     console.error("Error al eliminar misión:", err);
     alert("No se pudo eliminar el encargo.");
+  }
+}
+
+async function abandonarMisionSecundariaPerfil(id, titulo, userId) {
+  if (
+    !confirm(
+      `¿Seguro que quieres abandonar la misión "${titulo || "Misión Secundaria"}"? Podrás volver a unirte desde el tablón cuando quieras.`
+    )
+  ) {
+    return;
+  }
+
+  try {
+    await updateDoc(doc(db, "misionesSecundarias", id), {
+      usuariosAceptaron: arrayRemove(userId)
+    });
+
+    alert("🏳️ Has abandonado la misión.");
+    await cargarMisionesSecundariasPerfil(userId);
+  } catch (err) {
+    console.error("Error al abandonar misión secundaria:", err);
+    alert("❌ No se pudo abandonar la misión.");
   }
 }
 

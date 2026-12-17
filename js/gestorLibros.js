@@ -150,6 +150,11 @@ async function persistirLibroEnBibliotecaYPerfil(
   const titulo = datosLibro.titulo || datosLibro.libro || "Libro sin título";
   const autor = datosLibro.autor || "Desconocido";
 
+  const miLibroRef = doc(db, "aventureros", userId, "misLibros", libroId);
+  const miLibroSnap = await getDoc(miLibroRef);
+  const yaTeníaLibro = miLibroSnap.exists();
+  const aplicarIncremento = Boolean(sumarContadores) && !yaTeníaLibro;
+
   const libroRef = doc(db, "biblioteca", libroId);
   const libroSnap = await getDoc(libroRef);
   const yaEraLectorGlobal =
@@ -168,7 +173,7 @@ async function persistirLibroEnBibliotecaYPerfil(
     lectores: arrayUnion(userId)
   };
 
-  if (!yaEraLectorGlobal && sumarContadores) {
+  if (!yaEraLectorGlobal && aplicarIncremento) {
     datosGlobal.totalLectores = increment(1);
   }
 
@@ -178,7 +183,6 @@ async function persistirLibroEnBibliotecaYPerfil(
 
   await setDoc(libroRef, datosGlobal, { merge: true });
 
-  const miLibroRef = doc(db, "aventureros", userId, "misLibros", libroId);
   const datosMiLibro = {
     libroId,
     titulo,
@@ -207,13 +211,13 @@ async function persistirLibroEnBibliotecaYPerfil(
     })
   };
 
-  if (sumarContadores) {
+  if (aplicarIncremento) {
     updatesUser.paginasLeidas = increment(paginas);
     updatesUser.librosCompletados = increment(1);
   }
 
   await updateDoc(userRef, updatesUser);
-  await actualizarAtlasGenero(userId, genero, titulo, sumarContadores);
+  await actualizarAtlasGenero(userId, genero, titulo, aplicarIncremento);
 
   return { libroId, colorLomo };
 }

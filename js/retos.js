@@ -698,11 +698,12 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
   }
 
   try {
-    const retoRef = doc(db, "retos", retoId);
+    const idDocumentoReto = retoId;
+    const retoRef = doc(db, "retos", idDocumentoReto);
     const retoSnap = await getDoc(retoRef);
 
     let datosReto = {
-      id: retoId,
+      id: idDocumentoReto,
       titulo: "Misión del Gremio",
       autor: "Desconocido",
       portadaUrl: DEFAULT_COVER_URL,
@@ -713,7 +714,7 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
     if (retoSnap.exists()) {
       const data = retoSnap.data();
       datosReto = {
-        id: retoId,
+        id: idDocumentoReto,
         titulo: data.titulo || data.libro || "Misión del Gremio",
         autor: data.autor || "Desconocido",
         portadaUrl: data.portadaUrl || data.portada || DEFAULT_COVER_URL,
@@ -722,24 +723,32 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
       };
     }
 
-    datosReto.id = generarIdUnicoLibro(datosReto.titulo, retoId);
+    const libroIdGenerado = generarIdUnicoLibro(datosReto.titulo, idDocumentoReto);
+    datosReto = {
+      ...datosReto,
+      id: idDocumentoReto,
+      libroId: libroIdGenerado
+    };
 
     const paginas = datosReto.paginas;
     const genero = datosReto.genero;
     const gananciaXP = paginas + Math.floor(Math.random() * (paginas + 1));
 
-    // 1. Marcar reto completado y otorgar XP en Firestore (prestigio, marcapáginas, libros y páginas los gestiona completarRetoGremio)
-    const userRef = doc(db, "aventureros", usuarioSesionId);
-    await updateDoc(userRef, {
-      retosCompletados: arrayUnion(retoId),
-      xp: increment(gananciaXP)
-    });
+    // 1. Registrar en Biblioteca, Estantería, Atlas y disparar el enfrentamiento final
+    const resReto = await completarRetoGremio(usuarioSesionId, datosReto);
+    if (!resReto?.exito) {
+      throw new Error("No se pudo completar el reto en el gestor de libros.");
+    }
 
     // 2. Tirada estocástica de Rasgo / Cicatriz
     const resRecompensa = await procesarRecompensaLectura(usuarioSesionId, genero, paginas);
 
-    // 3. Registrar en Biblioteca, Estantería, Atlas y disparar el enfrentamiento final
-    const resReto = await completarRetoGremio(usuarioSesionId, datosReto);
+    // 3. Marcar reto completado y otorgar XP en Firestore (prestigio, marcapáginas, libros y páginas los gestiona completarRetoGremio)
+    const userRef = doc(db, "aventureros", usuarioSesionId);
+    await updateDoc(userRef, {
+      retosCompletados: arrayUnion(idDocumentoReto),
+      xp: increment(gananciaXP)
+    });
 
     let msgHuellas = "";
     if (resRecompensa && Array.isArray(resRecompensa.recompensas)) {
@@ -757,7 +766,7 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
 
     alert(`🎉 ¡Misión Cumplida y Desafío Superado!\n\n✨ +${gananciaXP} XP${prestigioTexto}${marcapaginasTexto}${msgHuellas}`);
 
-    await asegurarHiloTaberna(usuarioSesionId, datosReto, "retos");
+    await asegurarHiloTaberna(usuarioSesionId, { ...datosReto, id: libroIdGenerado }, "retos");
     await cargarYRenderizarRetos();
   } catch (error) {
     console.error("Error al marcar la misión como completada:", error);

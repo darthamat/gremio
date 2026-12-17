@@ -7,7 +7,8 @@ import {
   doc,
   getDoc,
   updateDoc,
-  arrayUnion
+  arrayUnion,
+  arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 
@@ -169,13 +170,16 @@ function renderizarMisionesFiltradas() {
           <p style="margin: 3px 0; font-size: 0.75rem; font-style: italic; color: #5c4033;">«${proclama}»</p>
           <p style="margin: 3px 0; font-size: 0.7rem; color: #714624;">📄 ${paginas} págs | 👤 Creado por: ${creadorNombre}</p>
         </div>
-        <div style="margin-top: 6px;">
+      <div style="margin-top: 6px;">
           ${
             completadoPorMi
               ? `<span style="font-size: 0.75rem; font-weight: bold; color: #2e7d32; display: block; text-align: center;">✅ Expedición Conquistada</span>`
               : !yaUnido
               ? `<button type="button" class="btn-accion-tablon btn-unirse" data-id="${mision.id}">🗡️ Unirse a la Exploración</button>`
-              : `<span style="font-size: 0.75rem; font-weight: bold; color: #8b5a2b; display: block; text-align: center;">⏳ En curso (Termina en tu Perfil)</span>`
+              : `
+                <span style="font-size: 0.75rem; font-weight: bold; color: #8b5a2b; display: block; text-align: center;">⏳ En curso (Termina en tu Perfil)</span>
+                <button type="button" class="btn-accion-tablon btn-abandonar" data-id="${mision.id}" style="margin-top: 6px; background: rgba(139, 30, 30, 0.15); border-color: #8b1e1e; color: #5c1212;">🏳️ Abandonar Misión</button>
+              `
           }
         </div>
       </div>
@@ -184,6 +188,11 @@ function renderizarMisionesFiltradas() {
     const btnUnirse = card.querySelector(".btn-unirse");
     if (btnUnirse) {
       btnUnirse.addEventListener("click", () => unirseAMisionPortal(mision.id));
+    }
+
+    const btnAbandonar = card.querySelector(".btn-abandonar");
+    if (btnAbandonar) {
+      btnAbandonar.addEventListener("click", () => abandonarMisionPortal(mision.id));
     }
 
     contenedor.appendChild(card);
@@ -202,5 +211,33 @@ async function unirseAMisionPortal(misionId) {
   } catch (error) {
     console.error("Error al unirse a la misión:", error);
     alert("❌ No se pudo firmar el contrato.");
+  }
+}
+
+async function abandonarMisionPortal(misionId) {
+  const confirmar = confirm("¿Seguro que quieres abandonar esta misión secundaria? Podrás volver a unirte más adelante si cambias de opinión.");
+  if (!confirmar) return;
+
+  try {
+    const misionRef = doc(db, "misionesSecundarias", misionId);
+    await updateDoc(misionRef, {
+      usuariosAceptaron: arrayRemove(currentUserId)
+    });
+
+    // Actualiza el array local para que el refresco sea inmediato y consistente
+    todasLasMisiones = todasLasMisiones.map((m) => {
+      if (m.id !== misionId) return m;
+      const aceptadosActuales = Array.isArray(m.usuariosAceptaron) ? m.usuariosAceptaron : [];
+      return {
+        ...m,
+        usuariosAceptaron: aceptadosActuales.filter((uid) => uid !== currentUserId)
+      };
+    });
+
+    renderizarMisionesFiltradas();
+    alert("🏳️ Has abandonado la misión.");
+  } catch (error) {
+    console.error("Error al abandonar la misión:", error);
+    alert("❌ No se pudo abandonar la misión.");
   }
 }
