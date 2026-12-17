@@ -158,18 +158,31 @@ async function obtenerEstructuraEncuentro(tituloLibro, autorLibro, generoLibro, 
     }
   `;
 
+  const payload = JSON.stringify({ prompt, tituloLibro, autorLibro, generoLibro, tipoDeseado });
+  const maxReintentos = 1;
+
   try {
-    const response = await fetchWorkerConReintentos(
-      WORKER_CALABOZO_URL,
-      {
+    let response = null;
+
+    for (let intento = 0; intento <= maxReintentos; intento++) {
+      response = await fetch("https://dungeonmaster.darthamat.workers.dev", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, tituloLibro, autorLibro, generoLibro, tipoDeseado })
-      },
-      2
-    );
+        body: payload
+      });
 
-    if (!response.ok) throw new Error(`Error HTTP del Worker: ${response.status}`);
+      if (response.ok || (response.status !== 503 && response.status !== 429)) {
+        break;
+      }
+
+      if (intento < maxReintentos) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+    }
+
+    if (!response || !response.ok) {
+      throw new Error(`Error HTTP del Worker: ${response ? response.status : "sin respuesta"}`);
+    }
 
     const data = await response.json();
     if (data?.tituloEncuentro && Array.isArray(data?.opciones)) {
