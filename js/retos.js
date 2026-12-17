@@ -8,16 +8,19 @@ import {
   getDoc,
   updateDoc,
   arrayUnion,
-  increment,
   query,
   where
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
-import { completarRetoGremio, registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
-import { procesarRecompensaLectura } from "./sistemaGamificacion.js";
+import { registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
+import { obtenerLimiteAcompanantesPorPrestigio } from "./objetosData.js";
+import {
+  aplicarRecompensasFinalizacionLibro,
+  normalizarClaveItem
+} from "./motorRecompensas.js";
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -36,6 +39,76 @@ function parsearFecha(valorFecha) {
   }
   const d = new Date(valorFecha);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+async function preguntarReemplazoSeguidorReto({ candidato, acompanantesActivos, limite }) {
+  const nombreCandidato = candidato?.nombre || candidato?.titulo || "Nuevo Compañero";
+  const opcionesTexto = acompanantesActivos
+    .map((s, i) => `${i + 1}. ${s?.nombre || s?.titulo || "Compañero"}`)
+    .join("\n");
+
+  const respuesta = prompt(
+    `Tu grupo de acompañantes está completo (límite actual: ${limite}).\n` +
+      `Ha aparecido "${nombreCandidato}".\n\n` +
+      `Escribe el número del compañero al que deseas despedir para hacerle hueco, o pulsa Cancelar para rechazar a "${nombreCandidato}":\n\n` +
+      `${opcionesTexto}`
+  );
+
+  if (!respuesta) return { aceptarNuevo: false };
+
+  const indice = parseInt(respuesta.trim(), 10) - 1;
+  if (Number.isNaN(indice) || indice < 0 || indice >= acompanantesActivos.length) {
+    alert("Selección no válida. El nuevo compañero no se ha unido al grupo.");
+    return { aceptarNuevo: false };
+  }
+
+  const elegido = acompanantesActivos[indice];
+  return {
+    aceptarNuevo: true,
+    idAcompananteADespedir: elegido?.id || normalizarClaveItem(elegido)
+  };
+}
+
+function construirTextoRecompensasMotor(resultadoMotor) {
+  let msgBotin = "";
+  if (resultadoMotor.infoObjeto) {
+    const nombreObj = resultadoMotor.infoObjeto.objeto?.nombre || resultadoMotor.infoObjeto.objeto?.titulo || "Objeto Mágico";
+    if (resultadoMotor.infoObjeto.estado === "anadido") {
+      msgBotin += `\n🎁 Objeto en la Mochila: **${nombreObj}**`;
+    } else if (resultadoMotor.infoObjeto.estado === "duplicado") {
+      msgBotin += `\n🎒 Ya poseías **${nombreObj}** en tu mochila.`;
+    }
+  }
+
+  if (resultadoMotor.infoSeguidor) {
+    const nombreSeg = resultadoMotor.infoSeguidor.seguidor?.nombre || "Compañero";
+    if (resultadoMotor.infoSeguidor.estado === "anadido") {
+      msgBotin += `\n🤝 Nuevo Aliado: **${nombreSeg}**`;
+    } else if (resultadoMotor.infoSeguidor.estado === "reemplazado") {
+      msgBotin += `\n🔄 Nuevo Aliado (por relevo): **${nombreSeg}**`;
+    } else if (resultadoMotor.infoSeguidor.estado === "prestigio_insuficiente") {
+      msgBotin += `\n🔒 **${nombreSeg}** requiere más prestigio para unirse.`;
+    } else if (resultadoMotor.infoSeguidor.estado === "descartado_cupo") {
+      msgBotin += `\n🛡️ **${nombreSeg}** no se unió por cupo completo.`;
+    }
+  }
+
+  let msgHuellas = "";
+  if (resultadoMotor.huellas && Array.isArray(resultadoMotor.huellas.recompensas)) {
+    resultadoMotor.huellas.recompensas.forEach((r) => {
+      if (r.tipo === "rasgos") {
+        msgHuellas += `\n✨ Rasgo Impregnado: ${r.item.nombre}`;
+      } else {
+        msgHuellas += `\n👁️ Cicatriz Marcada: ${r.item.nombre}`;
+      }
+    });
+  }
+
+  const notaRepetido = resultadoMotor.yaRecompensadoEsteLibro
+    ? "\nℹ️ Esta obra ya había sido recompensada anteriormente en tu historial."
+    : "";
+
+  return `${msgBotin}${msgHuellas}${notaRepetido}`;
 }
 
 onAuthStateChanged(auth, async (user) => {
@@ -250,11 +323,7 @@ async function cargarYRenderizarRetos() {
     const esAceptadoActual = retosAceptados.includes(retoActual.id);
     const esCompletadoActual = retosCompletados.includes(retoActual.id);
 
-    //const resumenFinal = retoActual.resumenObra || obtenerResumenGemini(retoActual.libro || retoActual.titulo); //original
-
-    //const resumenFinal = await obtenerResumenDungeonMaster(retoActual); //anterior
-
-const claveCacheActual = `gremio_dm_resumen_${retoActual.id || (retoActual.libro || retoActual.titulo || "").toLowerCase().trim()}`;
+    const claveCacheActual = `gremio_dm_resumen_${retoActual.id || (retoActual.libro || retoActual.titulo || "").toLowerCase().trim()}`;
     let resumenInicial = retoActual.resumenDM || retoActual.resumenObra || "";
     if (!resumenInicial) {
       try {
@@ -262,12 +331,6 @@ const claveCacheActual = `gremio_dm_resumen_${retoActual.id || (retoActual.libro
       } catch (_) {}
     }
     const resumenFinal = resumenInicial || obtenerResumenFallback(retoActual.libro || retoActual.titulo);
-
-
-
-
-
-
 
     const autor = retoActual.autor || "Desconocido";
     const genero = retoActual.genero || "No especificado";
@@ -587,45 +650,28 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
 
     const userRef = doc(db, "aventureros", usuarioSesionId);
     const userSnap = await getDoc(userRef);
-    let mochilaActual = [];
-    let seguidoresActuales = [];
-
-    if (userSnap.exists()) {
-      const userData = userSnap.data();
-      mochilaActual = userData.mochila || userData.objetosMagicos || [];
-      seguidoresActuales = userData.seguidores || [];
-    }
-
-    const mochilaActualizada = [...mochilaActual];
-    let nombreObjetoGanado = null;
-    if (encuentro?.recompensaObjeto) {
-      mochilaActualizada.push(encuentro.recompensaObjeto);
-      nombreObjetoGanado = encuentro.recompensaObjeto.nombre || "Objeto Mágico";
-    }
-
-    const nuevosSeguidores = [...seguidoresActuales];
-    let nombreSeguidorGanado = null;
-    if (encuentro?.seguidorDesbloqueado) {
-      const yaExiste = seguidoresActuales.some((s) => s.nombre === encuentro.seguidorDesbloqueado.nombre);
-      if (!yaExiste) {
-        nuevosSeguidores.push(encuentro.seguidorDesbloqueado);
-        nombreSeguidorGanado = encuentro.seguidorDesbloqueado.nombre;
-      }
-    }
-
-    const gananciaPrestigio = paginas + Math.floor(Math.random() * (paginas + 1));
-    const gananciaMarcapaginas = Math.floor(Math.random() * (paginas || 1)) + 1;
-
-    await updateDoc(userRef, {
-      prestigio: increment(gananciaPrestigio),
-      marcapaginas: increment(gananciaMarcapaginas),
-      mochila: mochilaActualizada,
-      seguidores: nuevosSeguidores
-    });
-
-    const resRecompensa = await procesarRecompensaLectura(usuarioSesionId, genero, paginas);
+    const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
 
     const idUnicoLibro = generarIdUnicoLibro(data.titulo, misionId);
+
+    const resultadoMotor = await aplicarRecompensasFinalizacionLibro({
+      userId: usuarioSesionId,
+      libroId: idUnicoLibro,
+      titulo: tituloLibro,
+      autor: autorLibro,
+      paginas,
+      genero,
+      generos: data.generos,
+      esReto: false,
+      encuentro,
+      onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
+        preguntarReemplazoSeguidorReto({
+          candidato,
+          acompanantesActivos,
+          limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual)
+        })
+    });
+
     const datosLibro = {
       id: idUnicoLibro,
       titulo: data.titulo,
@@ -636,29 +682,21 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
       fechaTerminado: new Date().toISOString()
     };
 
-    await registrarLibroEnBibliotecaYAtlas(usuarioSesionId, datosLibro);
+   await registrarLibroEnBibliotecaYAtlas(userId, datosLibroParaAtlas, {
+  otorgarRecompensasObjeto: false,
+  sumarContadoresLectura: false
+});
 
-    let msgHuellas = "";
-    if (resRecompensa && Array.isArray(resRecompensa.recompensas)) {
-      resRecompensa.recompensas.forEach((r) => {
-        if (r.tipo === "rasgos") {
-          msgHuellas += `\n✨ Rasgo Impregnado: ${r.item.nombre}`;
-        } else {
-          msgHuellas += `\n👁️ Cicatriz Marcada: ${r.item.nombre}`;
-        }
-      });
-    }
-
-    let msgBotin = "";
-    if (nombreObjetoGanado) msgBotin += `\n🎁 Objeto en la Mochila: **${nombreObjetoGanado}**`;
-    if (nombreSeguidorGanado) msgBotin += `\n🤝 Nuevo Aliado: **${nombreSeguidorGanado}**`;
+    const detallesExtra = construirTextoRecompensasMotor(resultadoMotor);
 
     await updateDoc(misionRef, {
       ...(esCreador ? { activa: false } : {}),
       usuariosCompletaron: arrayUnion(usuarioSesionId)
     });
 
-    alert(`🎉 ¡Misión Secundaria Superada!\n\n🏆 +${gananciaPrestigio} Prestigio\n🔖 +${gananciaMarcapaginas} Marcapáginas${msgBotin}${msgHuellas}`);
+    alert(
+      `🎉 ¡Misión Secundaria Superada!\n\n✨ +${resultadoMotor.xpFinal} XP\n🏆 +${resultadoMotor.prestigioFinal} Prestigio\n🔖 +${resultadoMotor.marcapaginasFinal} Marcapáginas${detallesExtra}`
+    );
 
     await asegurarHiloTaberna(usuarioSesionId, datosLibro, "misiones");
     await cargarMisionesSecundariasGlobales();
@@ -719,52 +757,64 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
         autor: data.autor || "Desconocido",
         portadaUrl: data.portadaUrl || data.portada || DEFAULT_COVER_URL,
         paginas: Number(data.paginas) || Number(puntos) || 0,
-        genero: data.genero || "Fantasía"
+        genero: data.genero || "Fantasía",
+        generos: data.generos || null
       };
     }
 
     const libroIdGenerado = generarIdUnicoLibro(datosReto.titulo, idDocumentoReto);
-    datosReto = {
-      ...datosReto,
-      id: idDocumentoReto,
-      libroId: libroIdGenerado
-    };
-
     const paginas = datosReto.paginas;
     const genero = datosReto.genero;
-    const gananciaXP = paginas + Math.floor(Math.random() * (paginas + 1));
 
-    // 1. Registrar en Biblioteca, Estantería, Atlas y disparar el enfrentamiento final
-    const resReto = await completarRetoGremio(usuarioSesionId, datosReto);
-    if (!resReto?.exito) {
-      throw new Error("No se pudo completar el reto en el gestor de libros.");
-    }
+    const encuentro = await generarEnfrentamientoFinal(datosReto.titulo, datosReto.autor, genero);
+    await mostrarModalEncuentro(encuentro);
 
-    // 2. Tirada estocástica de Rasgo / Cicatriz
-    const resRecompensa = await procesarRecompensaLectura(usuarioSesionId, genero, paginas);
-
-    // 3. Marcar reto completado y otorgar XP en Firestore (prestigio, marcapáginas, libros y páginas los gestiona completarRetoGremio)
     const userRef = doc(db, "aventureros", usuarioSesionId);
-    await updateDoc(userRef, {
-      retosCompletados: arrayUnion(idDocumentoReto),
-      xp: increment(gananciaXP)
+    const userSnap = await getDoc(userRef);
+    const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
+
+    const resultadoMotor = await aplicarRecompensasFinalizacionLibro({
+      userId: usuarioSesionId,
+      libroId: libroIdGenerado,
+      titulo: datosReto.titulo,
+      autor: datosReto.autor,
+      paginas,
+      genero,
+      generos: datosReto.generos,
+      esReto: true,
+      encuentro,
+      onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
+        preguntarReemplazoSeguidorReto({
+          candidato,
+          acompanantesActivos,
+          limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual)
+        })
     });
 
-    let msgHuellas = "";
-    if (resRecompensa && Array.isArray(resRecompensa.recompensas)) {
-      resRecompensa.recompensas.forEach((r) => {
-        if (r.tipo === "rasgos") {
-          msgHuellas += `\n✨ Rasgo Obtenido: ${r.item.nombre}`;
-        } else {
-          msgHuellas += `\n👁️ Cicatriz Obtenida: ${r.item.nombre}`;
-        }
-      });
-    }
+    const datosLibroParaAtlas = {
+      id: libroIdGenerado,
+      titulo: datosReto.titulo,
+      autor: datosReto.autor,
+      genero,
+      paginas,
+      portadaUrl: datosReto.portadaUrl,
+      fechaTerminado: new Date().toISOString()
+    };
 
-    const prestigioTexto = resReto?.prestigioGanado ? `\n🏆 +${resReto.prestigioGanado} Prestigio` : "";
-    const marcapaginasTexto = resReto?.marcapaginasGanados ? `\n🔖 +${resReto.marcapaginasGanados} Marcapáginas` : "";
+    await registrarLibroEnBibliotecaYAtlas(usuarioSesionId, datosLibroParaAtlas, {
+      otorgarRecompensasObjeto: false,
+      sumarContadoresLectura: false
+    });
 
-    alert(`🎉 ¡Misión Cumplida y Desafío Superado!\n\n✨ +${gananciaXP} XP${prestigioTexto}${marcapaginasTexto}${msgHuellas}`);
+    await updateDoc(userRef, {
+      retosCompletados: arrayUnion(idDocumentoReto)
+    });
+
+    const detallesExtra = construirTextoRecompensasMotor(resultadoMotor);
+
+    alert(
+      `🎉 ¡Misión Cumplida y Desafío Superado!\n\n✨ +${resultadoMotor.xpFinal} XP\n🏆 +${resultadoMotor.prestigioFinal} Prestigio\n🔖 +${resultadoMotor.marcapaginasFinal} Marcapáginas${detallesExtra}`
+    );
 
     await asegurarHiloTaberna(usuarioSesionId, { ...datosReto, id: libroIdGenerado }, "retos");
     await cargarYRenderizarRetos();

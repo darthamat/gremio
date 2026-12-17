@@ -493,9 +493,20 @@ export async function unirseAMisionSecundaria(userId, misionId) {
 
 /**
  * 5. MISIONES SECUNDARIAS -> BIBLIOTECA Y ATLAS
+ * Cuando la recompensa y contadores ya fueron aplicados por el motor unificado,
+ * pasa { otorgarRecompensasObjeto: false, sumarContadoresLectura: false }.
  */
-export async function registrarLibroEnBibliotecaYAtlas(userId, datosLibro = {}) {
+export async function registrarLibroEnBibliotecaYAtlas(
+  userId,
+  datosLibro = {},
+  opciones = {}
+) {
   try {
+    const {
+      otorgarRecompensasObjeto = true,
+      sumarContadoresLectura = true
+    } = opciones;
+
     const libroId = datosLibro.id || generarIdLibro(datosLibro);
     const miLibroRef = doc(db, "aventureros", userId, "misLibros", libroId);
     const yaRegistrado = (await getDoc(miLibroRef)).exists();
@@ -517,13 +528,19 @@ export async function registrarLibroEnBibliotecaYAtlas(userId, datosLibro = {}) 
       marcapaginasBase: 0
     });
 
-    if (!yaRegistrado && (recompensas.prestigio > 0 || recompensas.xp > 0 || recompensas.marcapaginas > 0)) {
+    if (
+      otorgarRecompensasObjeto &&
+      !yaRegistrado &&
+      (recompensas.prestigio > 0 || recompensas.xp > 0 || recompensas.marcapaginas > 0)
+    ) {
       const updatesExtra = {};
       if (recompensas.prestigio > 0) updatesExtra.prestigio = increment(recompensas.prestigio);
       if (recompensas.xp > 0) updatesExtra.xp = increment(recompensas.xp);
       if (recompensas.marcapaginas > 0) updatesExtra.marcapaginas = increment(recompensas.marcapaginas);
       await updateDoc(userRef, updatesExtra);
     }
+
+    const debeSumarContadores = Boolean(sumarContadoresLectura) && !yaRegistrado;
 
     await persistirLibroEnBibliotecaYPerfil(
       userId,
@@ -532,7 +549,7 @@ export async function registrarLibroEnBibliotecaYAtlas(userId, datosLibro = {}) 
         esReto: false,
         retoId: null,
         esMisionSecundaria: true,
-        sumarContadores: !yaRegistrado
+        sumarContadores: debeSumarContadores
       }
     );
 
