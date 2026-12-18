@@ -179,3 +179,110 @@ export async function comprobarBienvenidaTemporada(db, userId, userData = {}) {
 
   return estado;
 }
+
+export async function cerrarTemporadaYProclamarCampeon(
+  db,
+  {
+    temporadaSalienteId,
+    nombreTemporadaSaliente = "Temporada Anterior",
+    nuevaTemporadaId,
+    nombreNuevaTemporada,
+    reliquiaCampeon = null
+  }
+) {
+  const snapAventureros = await getDocs(collection(db, "aventureros"));
+  const candidatos = [];
+
+  snapAventureros.forEach((docSnap) => {
+    const data = docSnap.data() || {};
+    const nombre = String(data.nombre || "").toLowerCase();
+    const rol = String(data.rol || data.tipoUsuario || "").toLowerCase();
+    if (nombre === "admin" || rol === "admin") return;
+
+    candidatos.push({
+      id: docSnap.id,
+      ref: docSnap.ref,
+      data,
+      prestigioTemporada: Number(data.prestigioTemporada) || 0,
+      prestigio: Number(data.prestigio) || 0
+    });
+  });
+
+  candidatos.sort((a, b) => {
+    if (b.prestigioTemporada !== a.prestigioTemporada) {
+      return b.prestigioTemporada - a.prestigioTemporada;
+    }
+    return b.prestigio - a.prestigio;
+  });
+
+  const ganador = candidatos[0] || null;
+
+  const reliquiaFinal = reliquiaCampeon || {
+    id: `reliquia_campeon_${temporadaSalienteId}`,
+    nombre: `Laurel del Cónclave (${nombreTemporadaSaliente})`,
+    icono: "🏆",
+    rareza: "Legendario",
+    slot: "pequeno",
+    tamano: "Pequeño",
+    descripcion: `Otorgado al campeón con mayor prestigio de ${nombreTemporadaSaliente}.`,
+    equipado: false
+  };
+
+  for (const cand of candidatos) {
+    const updates = {
+      prestigioTemporada: 0
+    };
+
+    if (ganador && cand.id === ganador.id && cand.prestigioTemporada > 0) {
+      const titulosPrevios = Array.isArray(cand.data.titulosTemporada)
+        ? cand.data.titulosTemporada
+        : [];
+      const yaTieneTitulo = titulosPrevios.some((t) => t.temporadaId === temporadaSalienteId);
+
+      if (!yaTieneTitulo) {
+        updates.titulosTemporada = [
+          ...titulosPrevios,
+          {
+            temporadaId: temporadaSalienteId,
+            nombre: `Campeón de ${nombreTemporadaSaliente}`,
+            emblema: "🏆",
+            fecha: new Date().toISOString()
+          }
+        ];
+      }
+
+      const mochilaActual = Array.isArray(cand.data.mochila)
+        ? [...cand.data.mochila]
+        : Array.isArray(cand.data.objetosMagicos)
+        ? [...cand.data.objetosMagicos]
+        : [];
+
+      const yaTieneReliquia = mochilaActual.some(
+        (obj) => obj?.id === reliquiaFinal.id || obj?.nombre === reliquiaFinal.nombre
+      );
+
+      if (!yaTieneReliquia) {
+        mochilaActual.push(reliquiaFinal);
+        updates.mochila = mochilaActual;
+        updates.objetosMagicos = mochilaActual;
+      }
+    }
+
+    await setDoc(cand.ref, updates, { merge: true });
+  }
+
+  if (nuevaTemporadaId) {
+    await setDoc(
+      doc(db, "configuracion", "temporadaActual"),
+      {
+        temporadaId: nuevaTemporadaId,
+        nombreTemporada: nombreNuevaTemporada || nuevaTemporadaId,
+        episodioNumero: 1,
+        fechaInicio: new Date().toISOString()
+      },
+      { merge: true }
+    );
+  }
+
+  return ganador ? { ganadorId: ganador.id, reliquia: reliquiaFinal } : null;
+}

@@ -4,7 +4,8 @@ import { db } from "./firebase-config.js";
 import {
   BANCO_SEGUIDORES,
   calcularBonosObjetosEnLectura,
-  evaluarSeguidorObtenido
+  evaluarSeguidorObtenido,
+  obtenerLimiteAcompanantesPorNivel
 } from "./objetosData.js";
 import { procesarRecompensaPorGeneros } from "./sistemaGamificacion.js";
 
@@ -82,6 +83,7 @@ export async function aplicarRecompensasFinalizacionLibro({
   const data = snap.data();
   const paginasNum = Math.max(0, Number(paginas) || 0);
   const prestigioActual = Number(data.prestigio) || 0;
+  const nivelActual = Number(data.nivel) || 1;
 
   const completadosPrevios = Array.isArray(data.librosRecompensadosIds)
     ? data.librosRecompensadosIds
@@ -123,7 +125,8 @@ export async function aplicarRecompensasFinalizacionLibro({
     const evalRes = evaluarSeguidorObtenido({
       seguidorObtenido: candidato,
       acompanantesActivos: seguidores,
-      prestigioUsuario: prestigioActual
+      prestigioUsuario: prestigioActual,
+      nivelUsuario: nivelActual
     });
 
     if (evalRes.estado === "anadido") {
@@ -137,11 +140,15 @@ export async function aplicarRecompensasFinalizacionLibro({
           limite: evalRes.limite
         });
         if (eleccion?.aceptarNuevo && eleccion?.idAcompananteADespedir) {
-          const claveDespedir = normalizarClaveItem({ id: eleccion.idAcompananteADespedir });
-          seguidores = deduplicarSeguidores([
-            ...seguidores.filter((s) => normalizarClaveItem(s) !== claveDespedir),
-            candidato
-          ]);
+        const claveDespedir = normalizarClaveItem({ id: eleccion.idAcompananteADespedir });
+seguidores = deduplicarSeguidores([
+  ...seguidores.filter(
+    (s) =>
+      s.id !== eleccion.idAcompananteADespedir &&
+      normalizarClaveItem(s) !== claveDespedir
+  ),
+  candidato
+]);
           infoSeguidor = { estado: "reemplazado", seguidor: candidato };
         } else {
           infoSeguidor = { estado: "descartado_cupo", seguidor: candidato };

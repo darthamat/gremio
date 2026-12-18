@@ -16,11 +16,13 @@ import { registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
-import { obtenerLimiteAcompanantesPorPrestigio } from "./objetosData.js";
+import { obtenerLimiteAcompanantesPorPrestigio, obtenerLimiteAcompanantesPorNivel  } from "./objetosData.js";
 import {
   aplicarRecompensasFinalizacionLibro,
   normalizarClaveItem
 } from "./motorRecompensas.js";
+
+
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -650,7 +652,8 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
 
     const userRef = doc(db, "aventureros", usuarioSesionId);
     const userSnap = await getDoc(userRef);
-    const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
+    //const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
+    const nivelActual = userSnap.exists() ? Number(userSnap.data()?.nivel) || 1 : 1;
 
     const idUnicoLibro = generarIdUnicoLibro(data.titulo, misionId);
 
@@ -668,7 +671,8 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
         preguntarReemplazoSeguidorReto({
           candidato,
           acompanantesActivos,
-          limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual)
+          // limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual)
+          limite: limite ?? obtenerLimiteAcompanantesPorNivel(nivelActual)
         })
     });
 
@@ -682,7 +686,7 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
       fechaTerminado: new Date().toISOString()
     };
 
-   await registrarLibroEnBibliotecaYAtlas(userId, datosLibroParaAtlas, {
+await registrarLibroEnBibliotecaYAtlas(usuarioSesionId, datosLibro, {
   otorgarRecompensasObjeto: false,
   sumarContadoresLectura: false
 });
@@ -771,7 +775,8 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
 
     const userRef = doc(db, "aventureros", usuarioSesionId);
     const userSnap = await getDoc(userRef);
-    const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
+    //const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
+    const nivelActual = userSnap.exists() ? Number(userSnap.data()?.nivel) || 1 : 1;
 
     const resultadoMotor = await aplicarRecompensasFinalizacionLibro({
       userId: usuarioSesionId,
@@ -787,7 +792,8 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
         preguntarReemplazoSeguidorReto({
           candidato,
           acompanantesActivos,
-          limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual)
+         // limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual) // anterior limite por prestigio
+         limite: limite ?? obtenerLimiteAcompanantesPorNivel(nivelActual)
         })
     });
 

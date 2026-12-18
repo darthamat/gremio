@@ -17,7 +17,7 @@ import {
 import { app } from "./firebase-config.js";
 import { renderizarEstadisticasAcordeon } from "./perfilEstadisticas.js";
 import { actualizarBarraNivelUI } from "./controlNivel.js";
-import { BANCO_SEGUIDORES, obtenerLimiteAcompanantesPorPrestigio } from "./objetosData.js";
+//import { BANCO_SEGUIDORES, obtenerLimiteAcompanantesPorPrestigio } from "./objetosData.js";
 import { generarResumenEvolucion } from "./sintetizadorPerfil.js";
 import {
   aplicarRecompensasFinalizacionLibro,
@@ -34,6 +34,9 @@ import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
 import { calcularEstadoAventurero } from "./sistemaEstados.js";
 import { comprobarBienvenidaTemporada } from "./temporadas.js";
+import { BANCO_SEGUIDORES, obtenerLimiteAcompanantesPorNivel } from "./objetosData.js";
+
+
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -656,12 +659,12 @@ async function resolverFinalizacionLectura({
     generos: generosArr,
     esReto: false,
     encuentro: encuentroNormalizado,
-    onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
-      preguntarReemplazoSeguidor({
-        candidato,
-        acompanantesActivos,
-        limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(userData.prestigio || 0)
-      })
+  onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
+  preguntarReemplazoSeguidor({
+    candidato,
+    acompanantesActivos,
+    limite: limite ?? obtenerLimiteAcompanantesPorNivel(userData.nivel || 1)
+  })
   });
 
   if (esGrupal && userData.clanId && !resultadoMotor.yaRecompensadoEsteLibro) {

@@ -6,11 +6,21 @@ import { obtenerArquetipoPorId } from "./arquetipos.js";
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+const PALMARES_PNJ = {
+  "aurelius vane": [],
+  "lady elena astralis": [],
+  "thorne shadowbane": [],
+  "bruno markahierro": [],
+  "lyrandel susurroviento": [],
+  "zephyr compass": []
+};
+
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
         window.location.href = "index.html";
         return;
     }
+    aplicarLaurelesAPnjs();
     await cargarOrdenAventureros();
 });
 
@@ -23,8 +33,8 @@ async function cargarOrdenAventureros() {
 
         snapshot.forEach(docSnap => {
             const data = docSnap.data();
-            
-            // Si data.clase coincide con un ID (ej: "misterio"), o si no existe/es inválido, 
+
+            // Si data.clase coincide con un ID (ej: "misterio"), o si no existe/es inválido,
             // obtenerArquetipoPorId devolverá la clase correspondiente o una ALEATORIA.
             const arquetipo = obtenerArquetipoPorId(data.clase);
 
@@ -35,6 +45,8 @@ async function cargarOrdenAventureros() {
                 clase: arquetipo.nombre, // Nombre épico (ej: "Inquisidor del Misterio")
                 rol: data.rol || data.tipoUsuario || "Aventurero",
                 prestigio: Number(data.prestigio) || 0,
+                prestigioTemporada: Number(data.prestigioTemporada) || 0,
+                titulosTemporada: Array.isArray(data.titulosTemporada) ? data.titulosTemporada : [],
                 avatar: data.imagen_avatar || data.photoURL || data.avatar || "/img/default-avatar.jpg",
                 paginasLeidas: Number(data.paginasLeidas) || 0,
                 librosCompletados: Number(data.librosCompletados) || 0
@@ -57,7 +69,7 @@ async function cargarOrdenAventureros() {
 
         // 2. Extraer Archimago (Comprobando tanto el rol como la clase original en Firestore)
         const archimagoIndex = listaAventureros.findIndex(
-            a => (a.rol && a.rol.toLowerCase() === "archimago") || 
+            a => (a.rol && a.rol.toLowerCase() === "archimago") ||
                  (a.claseRaw && a.claseRaw.toLowerCase() === "archimago")
         );
         let archimago = null;
@@ -107,7 +119,7 @@ function mostrarArchimago(archimago) {
             <div class="avatar-frame">
                 <img src="${archimago.avatar}" alt="${archimago.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
             </div>
-            <h2>${archimago.nombre}</h2>
+            <h2>${archimago.nombre}${renderizarMedallasTemporada(archimago.titulosTemporada)}</h2>
             <span class="clase-nivel">${archimago.clase}</span>
             <div class="stats">
                 <span>✨ Prestigio: <strong>${Math.round(archimago.prestigio)}</strong></span>
@@ -134,7 +146,7 @@ function mostrarCampeon(campeon) {
             <div class="campeon-avatar-frame">
                 <img src="${campeon.avatar}" alt="${campeon.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
             </div>
-            <h2>${campeon.nombre}</h2>
+            <h2>${campeon.nombre}${renderizarMedallasTemporada(campeon.titulosTemporada)}</h2>
             <span class="campeon-clase">${campeon.clase}</span>
             <div class="campeon-stats">
                 <span>✨ Prestigio: <strong>${Math.round(campeon.prestigio)}</strong></span>
@@ -164,7 +176,7 @@ function mostrarSenoresGremio(senores) {
             <div class="badge-senor">🛡️ SEÑOR #${index + 1}</div>
             <img class="mini-avatar" src="${senor.avatar}" alt="${senor.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
             <div class="info">
-                <strong>${senor.nombre}</strong>
+                <strong>${senor.nombre}${renderizarMedallasTemporada(senor.titulosTemporada)}</strong>
                 <span>${senor.clase}</span>
             </div>
             <span class="prestigio">✨ ${Math.round(senor.prestigio)}</span>
@@ -192,11 +204,45 @@ function mostrarRestoAventureros(lista) {
             <span class="puesto">#${index + 1}</span>
             <img class="mini-avatar" src="${aventurero.avatar}" alt="${aventurero.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
             <div class="info">
-                <strong>${aventurero.nombre}</strong>
+                <strong>${aventurero.nombre}${renderizarMedallasTemporada(aventurero.titulosTemporada)}</strong>
                 <span>${aventurero.clase}</span>
             </div>
             <span class="prestigio">✨ ${Math.round(aventurero.prestigio)}</span>
         `;
         contenedorLista.appendChild(item);
+    });
+}
+
+function renderizarMedallasTemporada(titulosTemporada = []) {
+    if (!Array.isArray(titulosTemporada) || titulosTemporada.length === 0) return "";
+
+    return titulosTemporada
+        .map((t) => {
+            const etiqueta = t.nombre || `Campeón de ${t.temporadaId || "Temporada"}`;
+            const icono = t.emblema || "🏆";
+            return `<span class="badge-campeon-temporada" title="${etiqueta}" style="margin-left: 6px; cursor: help;">${icono}</span>`;
+        })
+        .join("");
+}
+
+function aplicarLaurelesAPnjs() {
+    const nodos = document.querySelectorAll(".tree-node:not(.top-node)");
+    nodos.forEach((nodo) => {
+        const nombreEl = nodo.querySelector(".node-name");
+        if (!nombreEl) return;
+
+        const clave = nombreEl.textContent.trim().toLowerCase();
+        const titulos = PALMARES_PNJ[clave] || [];
+        if (titulos.length === 0) return;
+
+        // Evita duplicar si se vuelve a ejecutar
+        if (nodo.querySelector(".laureles-pnj")) return;
+
+        const span = document.createElement("span");
+        span.className = "laureles-pnj";
+        span.title = titulos.map((t) => t.nombre || t.temporadaId).join(" · ");
+        span.style.marginLeft = "6px";
+        span.textContent = titulos.map((t) => t.emblema || "🏆").join(" ");
+        nombreEl.appendChild(span);
     });
 }

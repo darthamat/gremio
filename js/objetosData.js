@@ -6599,11 +6599,16 @@ export function obtenerLimiteAcompanantesPorPrestigio(
 export function evaluarSeguidorObtenido({
   seguidorObtenido,
   acompanantesActivos = [],
-  prestigioUsuario = 0
+  prestigioUsuario = 0,
+  nivelUsuario = null
 }) {
   const actuales = Array.isArray(acompanantesActivos) ? [...acompanantesActivos] : [];
   const prestigio = Number(prestigioUsuario) || 0;
-  const limite = obtenerLimiteAcompanantesPorPrestigio(prestigio);
+  //const limite = obtenerLimiteAcompanantesPorPrestigio(prestigio); // antiguo limite por prestigio
+  const limite =
+  typeof nivelUsuario === "number" || nivelUsuario
+    ? obtenerLimiteAcompanantesPorNivel(nivelUsuario)
+    : obtenerLimiteAcompanantesPorPrestigio(prestigioUsuario);
 
   if (!seguidorObtenido || typeof seguidorObtenido !== "object") {
     return {
@@ -6670,11 +6675,17 @@ export function resolverEleccionEnObtencion({
   candidato,
   acompanantesActivos = [],
   prestigioUsuario = 0,
+  nivelUsuario = null,
   aceptarNuevo = false,
   idAcompananteADespedir = null
 }) {
   const actuales = Array.isArray(acompanantesActivos) ? [...acompanantesActivos] : [];
-  const limite = obtenerLimiteAcompanantesPorPrestigio(prestigioUsuario);
+  // const limite = obtenerLimiteAcompanantesPorPrestigio(prestigioUsuario); //limite anterior por prestigio
+
+  const limite =
+  typeof nivelUsuario === "number" || nivelUsuario
+    ? obtenerLimiteAcompanantesPorNivel(nivelUsuario)
+    : obtenerLimiteAcompanantesPorPrestigio(prestigioUsuario);
 
   if (!aceptarNuevo) {
     return {
@@ -6709,4 +6720,28 @@ export function resolverEleccionEnObtencion({
     limite,
     acompanantesActivos: nuevaLista
   };
+}
+
+export const TRAMOS_LIMITE_POR_NIVEL = [
+  { minNivel: 1, maxAcompanantes: 1 },
+  { minNivel: 4, maxAcompanantes: 2 },
+  { minNivel: 8, maxAcompanantes: 3 },
+  { minNivel: 12, maxAcompanantes: 4 }
+];
+
+export function obtenerLimiteAcompanantesPorNivel(
+  nivelUsuario = 1,
+  tramos = TRAMOS_LIMITE_POR_NIVEL,
+  topeAbsoluto = MAX_ACOMPANANTES_ABSOLUTO
+) {
+  const nivel = Math.max(1, Number(nivelUsuario) || 1);
+  let limite = 1;
+
+  for (const tramo of tramos) {
+    if (nivel >= Number(tramo.minNivel || 1)) {
+      limite = Number(tramo.maxAcompanantes || limite);
+    }
+  }
+
+  return Math.min(Math.max(1, limite), topeAbsoluto);
 }
