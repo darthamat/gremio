@@ -1,13 +1,16 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - Gremio de Exploradores de los mundos de tinta</title>
   <link rel="stylesheet" href="css/variables.css">
   <link rel="stylesheet" href="css/gremio.css">
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=MedievalSharp&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=MedievalSharp&display=swap"
+    rel="stylesheet">
 </head>
+
 <body class="dashboard-body">
 
   <div class="dashboard-container">
@@ -20,7 +23,7 @@
     <!-- ÁREA CENTRAL: LIBRO MÁGICO / RETO MENSUAL -->
     <main class="central-portal-section">
       <div class="open-book">
-        
+
         <!-- PÁGINA IZQUIERDA: PORTADA DESDE FIREBASE -->
         <div class="book-page page-left">
           <div class="book-cover-container">
@@ -42,8 +45,9 @@
             <h2 id="book-title">Cargando libro...</h2>
             <p class="book-author" id="book-author">Cronista: ---</p>
             <p class="book-genero" id="book-genero">Reino: ---</p>
-            <p class="book-desc" id="book-description">Cargando la misión y detalles del reto mensual desde el Cónclave...</p>
-            
+            <p class="book-desc" id="book-description">Cargando la misión y detalles del reto mensual desde el
+              Cónclave...</p>
+
             <div class="expedition-badge">
               <span>Misión Actual:</span>
               <strong id="expedition-name">Expedición en curso</strong>
@@ -82,7 +86,7 @@
         </div>
       </a>
 
-       <!-- NUEVO BOTÓN: LA TABERNA -->
+      <!-- NUEVO BOTÓN: LA TABERNA -->
       <a href="misiones.html" class="portal-card">
         <div class="card-icon">🗡️</div>
         <div class="card-info">
@@ -108,7 +112,7 @@
         </div>
       </a>
 
-       <!-- NUEVO BOTÓN: EL MERCADO -->
+      <!-- NUEVO BOTÓN: EL MERCADO -->
       <a href="mercado.html" class="portal-card">
         <div class="card-icon">🏪</div>
         <div class="card-info">
@@ -117,6 +121,16 @@
         </div>
       </a>
 
+      
+<a href="cronicas.html" class="portal-card">
+  <div class="card-icon">📜</div>
+  <div class="card-info">
+    <h2>Crónicas</h2>
+    <p>Historia del mundo y sus habitantes</p>
+  </div>
+</a>
+
+
     </nav>
 
     <footer class="guild-footer">
@@ -124,7 +138,8 @@
     </footer>
 
   </div>
-<script type="module" src="js/auth-guard.js"></script>
-<script type="module" src="js/gremio.js"></script>
+  <script type="module" src="js/auth-guard.js"></script>
+  <script type="module" src="js/gremio.js"></script>
 </body>
+
 </html>

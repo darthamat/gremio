@@ -320,6 +320,14 @@ export async function cerrarTemporadaYProclamarCampeon(
     reliquia: reliquiaFinal
   };
 
+  const { generarYGuardarCronicaCierre } = await import("./cronicasConclave.js");
+await generarYGuardarCronicaCierre(db, {
+  temporadaId: temporadaSalienteId,
+  nombreTemporada: nombreTemporadaSaliente,
+  campeonNombre: hayGanadorValido ? (lider.data.nombre || "Campeón") : "",
+  ganadoresIds: Array.from(idsGanadores)
+});
+
   await setDoc(cierreRef, resumenCierre, { merge: true });
 
   if (nuevaTemporadaId) {
