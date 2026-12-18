@@ -206,3 +206,44 @@
     width: 100%;
   }
 }
+
+.cronica-tipo-objeto {
+  border-left-color: var(--oro) !important;
+}
+
+.cronica-tipo-seguidor {
+  border-left-color: var(--evento-acento) !important;
+}
+
+.cronica-tipo-evento {
+  border-left-color: #f6ad55 !important;
+}
+
+.btn-volver-gremio {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 6px 12px;
+  color: var(--oro);
+  text-decoration: none;
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.82rem;
+  border: 1px solid var(--bronce-oscuro);
+  border-radius: 6px;
+  background: rgba(34, 25, 20, 0.85);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.btn-volver-gremio:hover {
+  border-color: var(--oro);
+  background: rgba(52, 38, 28, 0.95);
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(139, 90, 43, 0.22), transparent 55%),
+    linear-gradient(180deg, #1b1410 0%, var(--pergamino-bg) 55%, #0f0b09 100%);
+  color: var(--texto);
+}
