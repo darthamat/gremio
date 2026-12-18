@@ -8,6 +8,10 @@ import {
   obtenerLimiteAcompanantesPorNivel
 } from "./objetosData.js";
 import { procesarRecompensaPorGeneros } from "./sistemaGamificacion.js";
+import {
+  registrarHitosRecompensa,
+  calcularDiasTranscurridos
+} from "./cronicasConclave.js";
 
 export function normalizarClaveItem(item = {}) {
   if (!item) return "";
@@ -72,7 +76,8 @@ export async function aplicarRecompensasFinalizacionLibro({
   generos = null,
   esReto = false,
   encuentro = null,
-  onCupoLlenoSeguidor = null
+  onCupoLlenoSeguidor = null,
+  fechaInicioLectura = null
 }) {
   const userRef = doc(db, "aventureros", userId);
   const snap = await getDoc(userRef);
@@ -119,7 +124,11 @@ export async function aplicarRecompensasFinalizacionLibro({
         normalizarClaveItem(b) === normalizarClaveItem(encuentro.seguidorDesbloqueado)
     );
     const candidato = fichaBanco
-      ? { ...fichaBanco, ...encuentro.seguidorDesbloqueado, efectos: encuentro.seguidorDesbloqueado.efectos || fichaBanco.efectos }
+      ? {
+          ...fichaBanco,
+          ...encuentro.seguidorDesbloqueado,
+          efectos: encuentro.seguidorDesbloqueado.efectos || fichaBanco.efectos
+        }
       : encuentro.seguidorDesbloqueado;
 
     const evalRes = evaluarSeguidorObtenido({
@@ -137,18 +146,18 @@ export async function aplicarRecompensasFinalizacionLibro({
         const eleccion = await onCupoLlenoSeguidor({
           candidato,
           acompanantesActivos: seguidores,
-          limite: evalRes.limite
+          limite: evalRes.limite ?? obtenerLimiteAcompanantesPorNivel(nivelActual)
         });
         if (eleccion?.aceptarNuevo && eleccion?.idAcompananteADespedir) {
-        const claveDespedir = normalizarClaveItem({ id: eleccion.idAcompananteADespedir });
-seguidores = deduplicarSeguidores([
-  ...seguidores.filter(
-    (s) =>
-      s.id !== eleccion.idAcompananteADespedir &&
-      normalizarClaveItem(s) !== claveDespedir
-  ),
-  candidato
-]);
+          const claveDespedir = normalizarClaveItem({ id: eleccion.idAcompananteADespedir });
+          seguidores = deduplicarSeguidores([
+            ...seguidores.filter(
+              (s) =>
+                s.id !== eleccion.idAcompananteADespedir &&
+                normalizarClaveItem(s) !== claveDespedir
+            ),
+            candidato
+          ]);
           infoSeguidor = { estado: "reemplazado", seguidor: candidato };
         } else {
           infoSeguidor = { estado: "descartado_cupo", seguidor: candidato };
@@ -194,7 +203,7 @@ seguidores = deduplicarSeguidores([
     seguidores
   };
 
-if (!yaRecompensadoEsteLibro) {
+  if (!yaRecompensadoEsteLibro) {
     updates.xp = increment(xpFinal);
     updates.prestigio = increment(prestigioFinal);
     updates.prestigioTemporada = increment(prestigioFinal);
@@ -208,6 +217,32 @@ if (!yaRecompensadoEsteLibro) {
 
   await updateDoc(userRef, updates);
 
+  let hitosCreados = [];
+  if (!yaRecompensadoEsteLibro && libroId) {
+    try {
+      let temporadaId = data.temporadaActiva || "";
+      if (!temporadaId) {
+        const cfgSnap = await getDoc(doc(db, "configuracion", "temporadaActual"));
+        temporadaId = cfgSnap.exists() ? cfgSnap.data()?.temporadaId || "temporada1" : "temporada1";
+      }
+
+      hitosCreados = await registrarHitosRecompensa(db, {
+        temporadaId,
+        userId,
+        nombreAventurero: data.nombre || data.nombreReal || "Aventurero",
+        libroId,
+        tituloLibro: titulo,
+        autorLibro: autor,
+        paginas: paginasNum,
+        diasTranscurridos: calcularDiasTranscurridos(fechaInicioLectura),
+        infoObjeto,
+        infoSeguidor
+      });
+    } catch (err) {
+      console.warn("Aviso al registrar hitos en Crónicas del Cónclave:", err);
+    }
+  }
+
   return {
     yaRecompensadoEsteLibro,
     xpFinal,
@@ -216,6 +251,7 @@ if (!yaRecompensadoEsteLibro) {
     bonos,
     infoObjeto,
     infoSeguidor,
-    huellas
+    huellas,
+    hitosCreados
   };
 }
