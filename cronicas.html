@@ -1,12 +1,38 @@
-<main class="cronicas-page">
-  <header class="cronicas-header">
-    <h1>📜 Crónicas del Cónclave</h1>
-    <p>Los anales redactados por el Archimaestro</p>
-    <select id="selector-temporada-cronicas">
-      <option value="">Todas las temporadas</option>
-      <option value="temporada1">Temporada 1</option>
-    </select>
-  </header>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crónicas del Cónclave · Gremio</title>
+  <link rel="stylesheet" href="css/cronicas.css" />
+</head>
+<body>
+  <main class="cronicas-page">
+    <header class="cronicas-header">
+      <div>
+        <h1>📜 Crónicas del Cónclave</h1>
+        <p>Hitos de lecturas, reliquias y aliados redactados por el Archimaestro</p>
+      </div>
 
-  <section id="contenedor-cronicas-conclave"></section>
-</main>
+      <div class="cronicas-controles">
+        <select id="selector-temporada-cronicas" aria-label="Filtrar por temporada">
+          <option value="">Todas las temporadas</option>
+          <option value="temporada1">Temporada 1</option>
+        </select>
+
+        <select id="selector-tipo-hito" aria-label="Filtrar por tipo de hito">
+          <option value="">Todos los hitos</option>
+          <option value="lectura">📖 Lecturas</option>
+          <option value="objeto">🎁 Objetos mágicos</option>
+          <option value="seguidor">🤝 Seguidores</option>
+          <option value="evento">⚡ Eventos</option>
+        </select>
+      </div>
+    </header>
+
+    <section id="contenedor-cronicas-conclave" aria-live="polite"></section>
+  </main>
+
+  <script type="module" src="js/cronicas.js"></script>
+</body>
+</html>

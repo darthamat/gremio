@@ -13,36 +13,37 @@ onAuthStateChanged(auth, async (user) => {
     return;
   }
 
-  const selector = document.getElementById("selector-temporada-cronicas");
+  const selectorTemporada = document.getElementById("selector-temporada-cronicas");
+  const selectorTipo = document.getElementById("selector-tipo-hito");
   let temporadaActual = "";
 
   try {
     const configSnap = await getDoc(doc(db, "configuracion", "temporadaActual"));
     if (configSnap.exists()) {
       temporadaActual = configSnap.data().temporadaId || "";
-      if (selector && temporadaActual) {
-        const existeOpcion = [...selector.options].some((o) => o.value === temporadaActual);
+      if (selectorTemporada && temporadaActual) {
+        const existeOpcion = [...selectorTemporada.options].some((o) => o.value === temporadaActual);
         if (!existeOpcion) {
           const opt = document.createElement("option");
           opt.value = temporadaActual;
           opt.textContent = configSnap.data().nombreTemporada || temporadaActual;
-          selector.appendChild(opt);
+          selectorTemporada.appendChild(opt);
         }
-        selector.value = temporadaActual;
+        selectorTemporada.value = temporadaActual;
       }
     }
   } catch (err) {
     console.warn("No se pudo leer temporadaActual:", err);
   }
 
-  await renderizarCronicasConclave(db, "contenedor-cronicas-conclave", {
-    temporadaId: temporadaActual || null
-  });
-
-  selector?.addEventListener("change", (e) => {
-    const valor = e.target.value || null;
+  const refrescar = () =>
     renderizarCronicasConclave(db, "contenedor-cronicas-conclave", {
-      temporadaId: valor
+      temporadaId: selectorTemporada?.value || null,
+      tipoHito: selectorTipo?.value || null
     });
-  });
+
+  await refrescar();
+
+  selectorTemporada?.addEventListener("change", refrescar);
+  selectorTipo?.addEventListener("change", refrescar);
 });

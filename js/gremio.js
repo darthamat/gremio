@@ -31,3 +31,80 @@ async function cargarRetoActualGremio() {
 }
 
 document.addEventListener('DOMContentLoaded', cargarRetoActualGremio);
+
+export async function registrarHitosRecompensa(
+  db,
+  {
+    temporadaId,
+    userId,
+    nombreAventurero = "Aventurero",
+    libroId,
+    tituloLibro = "Obra del Gremio",
+    autorLibro = "",
+    paginas = 0,
+    diasTranscurridos = null,
+    infoObjeto = null,
+    infoSeguidor = null,
+    usarIA = true
+  }
+) {
+  const hitosCreados = [];
+
+  const hitoLectura = await registrarCronicaLectura(db, {
+    temporadaId,
+    userId,
+    nombreAventurero,
+    libroId,
+    tituloLibro,
+    autorLibro,
+    paginas,
+    diasTranscurridos,
+    usarIA
+  });
+  if (hitoLectura) hitosCreados.push(hitoLectura);
+
+  if (infoObjeto?.estado === "anadido" && infoObjeto.objeto) {
+    const nombreObj = infoObjeto.objeto.nombre || infoObjeto.objeto.titulo || "Artefacto Mágico";
+    const claveObj = String(infoObjeto.objeto.id || nombreObj)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "_");
+
+    const hitoObj = await registrarCronicaHallazgo(db, {
+      temporadaId,
+      userId,
+      nombreAventurero,
+      tipo: "objeto",
+      clave: `${libroId}_${claveObj}`,
+      tituloLibro,
+      nombreHallazgo: nombreObj,
+      rareza: infoObjeto.objeto.rareza || "",
+      usarIA
+    });
+    if (hitoObj) hitosCreados.push(hitoObj);
+  }
+
+  if (
+    (infoSeguidor?.estado === "anadido" || infoSeguidor?.estado === "reemplazado") &&
+    infoSeguidor.seguidor
+  ) {
+    const nombreSeg = infoSeguidor.seguidor.nombre || infoSeguidor.seguidor.titulo || "Compañero";
+    const claveSeg = String(infoSeguidor.seguidor.id || nombreSeg)
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "_");
+
+    const hitoSeg = await registrarCronicaHallazgo(db, {
+      temporadaId,
+      userId,
+      nombreAventurero,
+      tipo: "seguidor",
+      clave: `${libroId}_${claveSeg}`,
+      tituloLibro,
+      nombreHallazgo: nombreSeg,
+      esRelevo: infoSeguidor.estado === "reemplazado",
+      usarIA
+    });
+    if (hitoSeg) hitosCreados.push(hitoSeg);
+  }
+
+  return hitosCreados;
+}

@@ -7,21 +7,15 @@ import {
   query,
   where,
   getDocs,
-  orderBy,
   limit
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const WORKER_CRONICAS_URL = "https://resumidor.darthamat.workers.dev";
 
-/**
- * Calcula los días transcurridos entre dos fechas (mínimo 1 día).
- */
 export function calcularDiasTranscurridos(fechaInicio, fechaFin = new Date()) {
   if (!fechaInicio) return null;
   const inicio =
-    typeof fechaInicio?.toDate === "function"
-      ? fechaInicio.toDate()
-      : new Date(fechaInicio);
+    typeof fechaInicio?.toDate === "function" ? fechaInicio.toDate() : new Date(fechaInicio);
   const fin =
     typeof fechaFin?.toDate === "function" ? fechaFin.toDate() : new Date(fechaFin);
 
@@ -30,65 +24,13 @@ export function calcularDiasTranscurridos(fechaInicio, fechaFin = new Date()) {
   return Math.max(1, Math.round(diffMs / 86400000));
 }
 
-function construirIdCronicaLectura(temporadaId, userId, libroId) {
-  const limpiar = (s) =>
-    String(s || "x")
-      .toLowerCase()
-      .trim()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9_-]+/g, "_");
-  return `${limpiar(temporadaId)}_${limpiar(userId)}_${limpiar(libroId)}`;
-}
-
-function textoFallbackLectura({
-  nombreAventurero,
-  tituloLibro,
-  autorLibro,
-  diasTranscurridos,
-  nombreObjeto,
-  nombreSeguidor,
-  eventoExtra
-}) {
-  const tramoTiempo = diasTranscurridos
-    ? ` tras ${diasTranscurridos} ${diasTranscurridos === 1 ? "jornada" : "jornadas"} de travesía`
-    : "";
-  const partes = [
-    `${nombreAventurero} regresó del portal de «${tituloLibro}»${autorLibro ? ` (${autorLibro})` : ""}${tramoTiempo}, dejando su sello en los anales del Cónclave.`
-  ];
-  if (nombreObjeto) {
-    partes.push(`En su botín brillaba un hallazgo singular: ${nombreObjeto}.`);
-  }
-  if (nombreSeguidor) {
-    partes.push(`No volvió en solitario: ${nombreSeguidor} juró acompañar sus próximos pasos.`);
-  }
-  if (eventoExtra) {
-    partes.push(eventoExtra);
-  }
-  return partes.join(" ");
-}
-
-function textoFallbackCierre({
-  nombreTemporada,
-  campeonNombre,
-  estadisticas = {},
-  titulosDestacados = []
-}) {
-  const libros = Number(estadisticas.totalLibros) || 0;
-  const paginas = Number(estadisticas.totalPaginas) || 0;
-  const objetos = Number(estadisticas.totalObjetos) || 0;
-  const seguidores = Number(estadisticas.totalSeguidores) || 0;
-
-  const cierreCampeon = campeonNombre
-    ? `Al apagarse el último candil de ${nombreTemporada}, el nombre de ${campeonNombre} quedó grabado con laureles eternos como Campeón del Cónclave.`
-    : `Concluyó ${nombreTemporada} sin un único vencedor que reclamara el laurel mayor.`;
-
-  const resumenObras =
-    titulosDestacados.length > 0
-      ? ` Entre los portales conquistados resonaron ${titulosDestacados.slice(0, 6).join(", ")}.`
-      : "";
-
-  return `${cierreCampeon} En este ciclo los aventureros completaron ${libros} lecturas y recorrieron ${paginas} páginas, rescatando ${objetos} artefactos mágicos y forjando lazos con ${seguidores} acompañantes.${resumenObras}`;
+function normalizarSlug(texto = "x") {
+  return String(texto)
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_-]+/g, "_");
 }
 
 async function consultarWorkerCronica(prompt, payloadExtra = {}) {
@@ -108,9 +50,6 @@ async function consultarWorkerCronica(prompt, payloadExtra = {}) {
   }
 }
 
-/**
- * Registra una crónica individual de lectura/recompensa (idempotente).
- */
 export async function registrarCronicaLectura(
   db,
   {
@@ -122,55 +61,33 @@ export async function registrarCronicaLectura(
     autorLibro = "",
     paginas = 0,
     diasTranscurridos = null,
-    infoObjeto = null,
-    infoSeguidor = null,
-    eventoExtra = "",
     usarIA = true
   }
 ) {
   if (!temporadaId || !userId || !libroId) return null;
 
-  const docId = construirIdCronicaLectura(temporadaId, userId, libroId);
+  const docId = `${normalizarSlug(temporadaId)}_${normalizarSlug(userId)}_libro_${normalizarSlug(libroId)}`;
   const ref = doc(db, "cronicasConclave", docId);
   const existente = await getDoc(ref);
   if (existente.exists()) return { id: docId, ...existente.data(), yaExistia: true };
 
-  const nombreObjeto =
-    infoObjeto?.estado === "anadido"
-      ? infoObjeto.objeto?.nombre || infoObjeto.objeto?.titulo || ""
-      : "";
-  const nombreSeguidor =
-    infoSeguidor?.estado === "anadido" || infoSeguidor?.estado === "reemplazado"
-      ? infoSeguidor.seguidor?.nombre || infoSeguidor.seguidor?.titulo || ""
-      : "";
-
-  const fallback = textoFallbackLectura({
-    nombreAventurero,
-    tituloLibro,
-    autorLibro,
-    diasTranscurridos,
-    nombreObjeto,
-    nombreSeguidor,
-    eventoExtra
-  });
+  const tramoTiempo = diasTranscurridos
+    ? ` tras ${diasTranscurridos} ${diasTranscurridos === 1 ? "jornada" : "jornadas"} de travesía`
+    : "";
+  const fallback = `${nombreAventurero} completó la exploración de «${tituloLibro}»${autorLibro ? ` (${autorLibro})` : ""}${tramoTiempo}.`;
 
   let cronicaTexto = fallback;
   if (usarIA) {
     const prompt = [
       "Actúa como el Archimaestro cronista del Gremio de Exploradores.",
-      "Redacta UNA sola entrada breve (2 a 3 frases, máximo 60 palabras) en español, tono épico medieval pero conciso.",
-      "NO inventes datos ni spoilers del libro.",
+      "Redacta UNA nota breve de hito (1 a 2 frases, máximo 45 palabras) en español, sin spoilers.",
       `Aventurero: ${nombreAventurero}`,
-      `Libro explorado: "${tituloLibro}"${autorLibro ? ` de ${autorLibro}` : ""}`,
-      diasTranscurridos ? `Tiempo empleado: ${diasTranscurridos} días` : "Tiempo empleado: no especificado",
-      nombreObjeto ? `Objeto mágico obtenido: ${nombreObjeto}` : "Objeto mágico: ninguno",
-      nombreSeguidor ? `Nuevo seguidor: ${nombreSeguidor}` : "Nuevo seguidor: ninguno",
-      eventoExtra ? `Evento adicional: ${eventoExtra}` : ""
-    ]
-      .filter(Boolean)
-      .join("\n");
+      `Libro: "${tituloLibro}"${autorLibro ? ` de ${autorLibro}` : ""}`,
+      `Páginas: ${Number(paginas) || 0}`,
+      diasTranscurridos ? `Tiempo empleado: ${diasTranscurridos} días` : "Tiempo empleado: no registrado"
+    ].join("\n");
 
-    const textoIA = await consultarWorkerCronica(prompt, { tipo: "cronica_lectura", tituloLibro });
+    const textoIA = await consultarWorkerCronica(prompt, { tipo: "hito_lectura", tituloLibro });
     if (textoIA) cronicaTexto = textoIA;
   }
 
@@ -184,9 +101,6 @@ export async function registrarCronicaLectura(
     autorLibro,
     paginas: Number(paginas) || 0,
     diasTranscurridos: diasTranscurridos ?? null,
-    objetoObtenido: nombreObjeto || null,
-    seguidorObtenido: nombreSeguidor || null,
-    eventoExtra: eventoExtra || null,
     cronicaTexto,
     fecha: new Date().toISOString()
   };
@@ -195,15 +109,143 @@ export async function registrarCronicaLectura(
   return { id: docId, ...registro, yaExistia: false };
 }
 
-/**
- * Registra un evento del mundo en Crónicas del Cónclave (por ejemplo Engendro de Luna).
- */
+export async function registrarCronicaHallazgo(
+  db,
+  {
+    temporadaId,
+    userId,
+    nombreAventurero = "Aventurero",
+    tipo = "objeto", // "objeto" | "seguidor"
+    clave,
+    tituloLibro = "",
+    nombreHallazgo = "",
+    rareza = "",
+    esRelevo = false,
+    usarIA = true
+  }
+) {
+  if (!temporadaId || !userId || !nombreHallazgo) return null;
+
+  const claveFinal = normalizarSlug(clave || nombreHallazgo);
+  const docId = `${normalizarSlug(temporadaId)}_${normalizarSlug(userId)}_${tipo}_${claveFinal}`;
+  const ref = doc(db, "cronicasConclave", docId);
+  const existente = await getDoc(ref);
+  if (existente.exists()) return { id: docId, ...existente.data(), yaExistia: true };
+
+  const fallback =
+    tipo === "objeto"
+      ? `${nombreAventurero} reclamó el artefacto «${nombreHallazgo}»${rareza ? ` (${rareza})` : ""}${tituloLibro ? ` en «${tituloLibro}»` : ""}.`
+      : `${nombreAventurero} ${esRelevo ? "dio el relevo a" : "sumó a su séquito a"} ${nombreHallazgo}${tituloLibro ? ` tras «${tituloLibro}»` : ""}.`;
+
+  let cronicaTexto = fallback;
+  if (usarIA) {
+    const prompt = [
+      "Actúa como el Archimaestro cronista del Gremio de Exploradores.",
+      "Redacta UNA nota breve de hito (1 a 2 frases, máximo 45 palabras) en español.",
+      `Tipo: ${tipo === "objeto" ? "Objeto mágico obtenido" : "Seguidor unido"}`,
+      `Aventurero: ${nombreAventurero}`,
+      `Hallazgo: ${nombreHallazgo}`,
+      rareza ? `Rareza: ${rareza}` : "",
+      esRelevo ? "Contexto: relevo en el grupo de acompañantes." : "",
+      tituloLibro ? `Obra asociada: "${tituloLibro}"` : ""
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const textoIA = await consultarWorkerCronica(prompt, { tipo: `hito_${tipo}`, nombreHallazgo });
+    if (textoIA) cronicaTexto = textoIA;
+  }
+
+  const registro = {
+    temporadaId,
+    tipo,
+    userId,
+    nombreAventurero,
+    tituloLibro: tituloLibro || null,
+    nombreHallazgo,
+    cronicaTexto,
+    fecha: new Date().toISOString()
+  };
+
+  await setDoc(ref, registro);
+  return { id: docId, ...registro, yaExistia: false };
+}
+
+export async function registrarHitosRecompensa(
+  db,
+  {
+    temporadaId,
+    userId,
+    nombreAventurero = "Aventurero",
+    libroId,
+    tituloLibro = "Obra del Gremio",
+    autorLibro = "",
+    paginas = 0,
+    diasTranscurridos = null,
+    infoObjeto = null,
+    infoSeguidor = null,
+    usarIA = true
+  }
+) {
+  const hitosCreados = [];
+
+  const hitoLectura = await registrarCronicaLectura(db, {
+    temporadaId,
+    userId,
+    nombreAventurero,
+    libroId,
+    tituloLibro,
+    autorLibro,
+    paginas,
+    diasTranscurridos,
+    usarIA
+  });
+  if (hitoLectura) hitosCreados.push(hitoLectura);
+
+  if (infoObjeto?.estado === "anadido" && infoObjeto.objeto) {
+    const nombreObj = infoObjeto.objeto.nombre || infoObjeto.objeto.titulo || "Artefacto Mágico";
+    const hitoObj = await registrarCronicaHallazgo(db, {
+      temporadaId,
+      userId,
+      nombreAventurero,
+      tipo: "objeto",
+      clave: `${libroId}_${infoObjeto.objeto.id || nombreObj}`,
+      tituloLibro,
+      nombreHallazgo: nombreObj,
+      rareza: infoObjeto.objeto.rareza || infoObjeto.objeto.rarity || "",
+      usarIA
+    });
+    if (hitoObj) hitosCreados.push(hitoObj);
+  }
+
+  if (
+    (infoSeguidor?.estado === "anadido" || infoSeguidor?.estado === "reemplazado") &&
+    infoSeguidor.seguidor
+  ) {
+    const nombreSeg = infoSeguidor.seguidor.nombre || infoSeguidor.seguidor.titulo || "Compañero";
+    const hitoSeg = await registrarCronicaHallazgo(db, {
+      temporadaId,
+      userId,
+      nombreAventurero,
+      tipo: "seguidor",
+      clave: `${libroId}_${infoSeguidor.seguidor.id || nombreSeg}`,
+      tituloLibro,
+      nombreHallazgo: nombreSeg,
+      esRelevo: infoSeguidor.estado === "reemplazado",
+      usarIA
+    });
+    if (hitoSeg) hitosCreados.push(hitoSeg);
+  }
+
+  return hitosCreados;
+}
+
 export async function registrarCronicaEvento(
   db,
   { temporadaId, eventoId, titulo, cronicaTexto, userId = null, nombreAventurero = null }
 ) {
   if (!temporadaId || !eventoId || !cronicaTexto) return null;
-  const docId = `evento_${temporadaId}_${eventoId}`;
+  const docId = `evento_${normalizarSlug(temporadaId)}_${normalizarSlug(eventoId)}`;
   const ref = doc(db, "cronicasConclave", docId);
   const existente = await getDoc(ref);
   if (existente.exists()) return { id: docId, ...existente.data(), yaExistia: true };
@@ -222,95 +264,10 @@ export async function registrarCronicaEvento(
   return { id: docId, ...registro, yaExistia: false };
 }
 
-/**
- * Genera y guarda la crónica épica de cierre de temporada en temporadasCerradas/{temporadaId}.
- */
-export async function generarYGuardarCronicaCierre(
-  db,
-  { temporadaId, nombreTemporada, campeonNombre = "", ganadoresIds = [] }
-) {
-  const q = query(
-    collection(db, "cronicasConclave"),
-    where("temporadaId", "==", temporadaId)
-  );
-  const snap = await getDocs(q);
-
-  let totalLibros = 0;
-  let totalPaginas = 0;
-  let totalObjetos = 0;
-  let totalSeguidores = 0;
-  const titulosSet = new Set();
-  const hitosResumen = [];
-
-  snap.forEach((d) => {
-    const c = d.data();
-    if (c.tipo === "lectura") {
-      totalLibros++;
-      totalPaginas += Number(c.paginas) || 0;
-      if (c.objetoObtenido) totalObjetos++;
-      if (c.seguidorObtenido) totalSeguidores++;
-      if (c.tituloLibro) titulosSet.add(c.tituloLibro);
-      hitosResumen.push(
-        `${c.nombreAventurero} completó "${c.tituloLibro}"${
-          c.diasTranscurridos ? ` (${c.diasTranscurridos}d)` : ""
-        }${c.objetoObtenido ? ` [${c.objetoObtenido}]` : ""}${
-          c.seguidorObtenido ? ` [+${c.seguidorObtenido}]` : ""
-        }`
-      );
-    } else if (c.tipo === "evento" && c.tituloEvento) {
-      hitosResumen.push(`Evento: ${c.tituloEvento}`);
-    }
-  });
-
-  const estadisticasTemporada = {
-    totalLibros,
-    totalPaginas,
-    totalObjetos,
-    totalSeguidores
-  };
-  const titulosDestacados = Array.from(titulosSet);
-
-  const fallback = textoFallbackCierre({
-    nombreTemporada,
-    campeonNombre,
-    estadisticas: estadisticasTemporada,
-    titulosDestacados
-  });
-
-  const prompt = [
-    "Actúa como el Archimaestro del Gremio de Exploradores cerrando el libro anual.",
-    "Escribe una crónica épica y coherente de cierre de temporada (2 párrafos cortos, máximo 160 palabras) en español.",
-    "Usa únicamente los datos reales proporcionados; no inventes libros ni ganadores.",
-    `Temporada: ${nombreTemporada}`,
-    `Campeón: ${campeonNombre || "Sin vencedor único"}`,
-    `Totales: ${totalLibros} libros, ${totalPaginas} páginas, ${totalObjetos} objetos mágicos, ${totalSeguidores} seguidores.`,
-    `Hitos destacados:\n${hitosResumen.slice(0, 20).join("\n") || "Sin hitos registrados."}`
-  ].join("\n");
-
-  const cronicaGeneral =
-    (await consultarWorkerCronica(prompt, { tipo: "cronica_cierre", temporadaId })) || fallback;
-
-  const cierreData = {
-    temporadaId,
-    nombreTemporada,
-    campeonNombre: campeonNombre || null,
-    ganadoresIds,
-    estadisticasTemporada,
-    cronicaGeneral,
-    fechaCronica: new Date().toISOString()
-  };
-
-  await setDoc(doc(db, "temporadasCerradas", temporadaId), cierreData, { merge: true });
-  return cierreData;
-}
-
-/**
- * Renderiza la sección "Crónicas del Cónclave" dentro de gremio.html.
- */
 export async function renderizarCronicasConclave(
   db,
   contenedorId = "contenedor-cronicas-conclave",
-  { temporadaId = null, maxEntradas = 40 } = {}
+  { temporadaId = null, tipoHito = null, maxEntradas = 60 } = {}
 ) {
   const contenedor = document.getElementById(contenedorId);
   if (!contenedor) return;
@@ -318,72 +275,59 @@ export async function renderizarCronicasConclave(
   contenedor.innerHTML = `<p style="color:#a393b5; font-style:italic;">Desenrollando los pergaminos del Archimaestro...</p>`;
 
   try {
-    let cierreHtml = "";
-    if (temporadaId) {
-      const cierreSnap = await getDoc(doc(db, "temporadasCerradas", temporadaId));
-      if (cierreSnap.exists() && cierreSnap.data()?.cronicaGeneral) {
-        const c = cierreSnap.data();
-        cierreHtml = `
-          <div class="cronica-cierre-card" style="background:rgba(40,28,18,0.92); border:1px solid #d69e2e; border-left:4px solid #f6e05e; border-radius:8px; padding:16px; margin-bottom:18px;">
-            <small style="color:#d69e2e; text-transform:uppercase; letter-spacing:0.06em;">📜 Resumen de Cierre · ${c.nombreTemporada || temporadaId}</small>
-            ${c.campeonNombre ? `<h3 style="margin:6px 0; color:#f6e05e; font-family:'Cinzel',serif;">👑 Campeón: ${c.campeonNombre}</h3>` : ""}
-            <p style="margin:8px 0 0 0; color:#edf2f7; line-height:1.55;">${c.cronicaGeneral}</p>
-          </div>
-        `;
-      }
-    }
+    const filtros = [];
+    if (temporadaId) filtros.push(where("temporadaId", "==", temporadaId));
+    if (tipoHito) filtros.push(where("tipo", "==", tipoHito));
 
-    const q = temporadaId
-      ? query(
-          collection(db, "cronicasConclave"),
-          where("temporadaId", "==", temporadaId),
-          orderBy("fecha", "desc"),
-          limit(maxEntradas)
-        )
-      : query(
-          collection(db, "cronicasConclave"),
-          orderBy("fecha", "desc"),
-          limit(maxEntradas)
-        );
+    const q =
+      filtros.length > 0
+        ? query(collection(db, "cronicasConclave"), ...filtros, limit(maxEntradas * 2))
+        : query(collection(db, "cronicasConclave"), limit(maxEntradas * 2));
 
     const snap = await getDocs(q);
-    if (snap.empty) {
-      contenedor.innerHTML = `${cierreHtml}<p style="color:#a393b5; font-style:italic;">Aún no hay crónicas registradas para este ciclo.</p>`;
+    const entradas = [];
+    snap.forEach((docSnap) => entradas.push({ id: docSnap.id, ...docSnap.data() }));
+
+    entradas.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+    const visibles = entradas.slice(0, maxEntradas);
+
+    if (visibles.length === 0) {
+      contenedor.innerHTML = `<p style="color:#a393b5; font-style:italic;">Aún no hay hitos registrados para este filtro.</p>`;
       return;
     }
 
-    const itemsHtml = [];
-    snap.forEach((docSnap) => {
-      const c = docSnap.data();
-      const fechaStr = c.fecha ? new Date(c.fecha).toLocaleDateString("es-ES") : "";
-      const icono = c.tipo === "evento" ? "⚡" : "📖";
-      const subtitulo =
-        c.tipo === "evento"
-          ? c.tituloEvento || "Evento del Gremio"
-          : `${c.nombreAventurero || "Aventurero"} · «${c.tituloLibro || "Obra"}»${
-              c.diasTranscurridos ? ` · ${c.diasTranscurridos} d.` : ""
-            }`;
+    const configIcono = {
+      lectura: "📖",
+      objeto: "🎁",
+      seguidor: "🤝",
+      evento: "⚡"
+    };
 
-      const badges = [
-        c.objetoObtenido ? `<span style="color:#f6e05e;">🎁 ${c.objetoObtenido}</span>` : "",
-        c.seguidorObtenido ? `<span style="color:#63b3ed;">🤝 ${c.seguidorObtenido}</span>` : ""
-      ]
-        .filter(Boolean)
-        .join(" · ");
+    contenedor.innerHTML = visibles
+      .map((c) => {
+        const fechaStr = c.fecha ? new Date(c.fecha).toLocaleDateString("es-ES") : "";
+        const icono = configIcono[c.tipo] || "📜";
 
-      itemsHtml.push(`
-        <article class="cronica-item" style="background:rgba(24,18,16,0.85); border:1px solid rgba(214,158,46,0.35); border-radius:6px; padding:12px 14px; margin-bottom:10px;">
-          <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px; font-size:0.85rem; color:#d69e2e;">
-            <strong>${icono} ${subtitulo}</strong>
-            <span style="color:#a393b5;">${fechaStr}</span>
-          </div>
-          <p style="margin:0; color:#edf2f7; font-size:0.92rem; line-height:1.45;">${c.cronicaTexto || ""}</p>
-          ${badges ? `<div style="margin-top:6px; font-size:0.8rem;">${badges}</div>` : ""}
-        </article>
-      `);
-    });
+        let subtitulo = c.tituloEvento || "Suceso del Gremio";
+        if (c.tipo === "lectura") {
+          subtitulo = `${c.nombreAventurero || "Aventurero"} · «${c.tituloLibro || "Obra"}»${
+            c.diasTranscurridos ? ` · ${c.diasTranscurridos} d.` : ""
+          }`;
+        } else if (c.tipo === "objeto" || c.tipo === "seguidor") {
+          subtitulo = `${c.nombreAventurero || "Aventurero"} · ${c.nombreHallazgo || "Hallazgo"}`;
+        }
 
-    contenedor.innerHTML = `${cierreHtml}${itemsHtml.join("")}`;
+        return `
+          <article class="cronica-item cronica-tipo-${c.tipo || "lectura"}">
+            <div class="cronica-item-meta">
+              <strong>${icono} ${subtitulo}</strong>
+              <span>${fechaStr}</span>
+            </div>
+            <p>${c.cronicaTexto || ""}</p>
+          </article>
+        `;
+      })
+      .join("");
   } catch (err) {
     console.error("Error al cargar Crónicas del Cónclave:", err);
     contenedor.innerHTML = `<p style="color:#ff6b6b;">No se pudieron consultar los pergaminos del Cónclave.</p>`;
