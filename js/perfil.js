@@ -275,11 +275,26 @@ async function cargarDatosAventurero(docRef) {
   const elNombre = document.getElementById("char-name");
   if (elNombre) elNombre.textContent = data.nombre || "Aventurero";
 
-  const elPrestigio =
+const elPrestigio =
     document.getElementById("char-prestige") ||
     document.getElementById("char-prestigio") ||
     document.getElementById("contador-prestigio");
   if (elPrestigio) elPrestigio.textContent = data.prestigio || 0;
+
+  const elPrestigioTemporada =
+    document.getElementById("char-prestige-season") ||
+    document.getElementById("char-prestigio-temporada") ||
+    document.getElementById("contador-prestigio-temporada");
+  if (elPrestigioTemporada) {
+    elPrestigioTemporada.textContent = data.prestigioTemporada || 0;
+  }
+
+
+
+
+
+
+
 
   actualizarBarraNivelUI(data.xp || 0);
 

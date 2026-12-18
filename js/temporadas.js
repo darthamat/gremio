@@ -187,9 +187,25 @@ export async function cerrarTemporadaYProclamarCampeon(
     nombreTemporadaSaliente = "Temporada Anterior",
     nuevaTemporadaId,
     nombreNuevaTemporada,
-    reliquiaCampeon = null
+    reliquiaCampeon = null,
+    modoConsolidacionPrestigio = "ya_acumulado_en_vivo", // "ya_acumulado_en_vivo" | "sumar_al_cierre"
+    forzarReejecucion = false
   }
 ) {
+  if (!temporadaSalienteId) {
+    throw new Error("Falta temporadaSalienteId para cerrar la temporada.");
+  }
+
+  const cierreRef = doc(db, "temporadasCerradas", temporadaSalienteId);
+  const cierreSnap = await getDoc(cierreRef);
+
+  if (cierreSnap.exists() && !forzarReejecucion) {
+    return {
+      yaCerrada: true,
+      cierre: cierreSnap.data()
+    };
+  }
+
   const snapAventureros = await getDocs(collection(db, "aventureros"));
   const candidatos = [];
 
@@ -204,18 +220,32 @@ export async function cerrarTemporadaYProclamarCampeon(
       ref: docSnap.ref,
       data,
       prestigioTemporada: Number(data.prestigioTemporada) || 0,
-      prestigio: Number(data.prestigio) || 0
+      prestigio: Number(data.prestigio) || 0,
+      librosCompletados: Number(data.librosCompletados) || 0,
+      paginasLeidas: Number(data.paginasLeidas) || 0
     });
   });
 
+  // Orden de temporada con desempates deterministas
   candidatos.sort((a, b) => {
     if (b.prestigioTemporada !== a.prestigioTemporada) {
       return b.prestigioTemporada - a.prestigioTemporada;
     }
+    if (b.librosCompletados !== a.librosCompletados) {
+      return b.librosCompletados - a.librosCompletados;
+    }
+    if (b.paginasLeidas !== a.paginasLeidas) {
+      return b.paginasLeidas - a.paginasLeidas;
+    }
     return b.prestigio - a.prestigio;
   });
 
-  const ganador = candidatos[0] || null;
+  const lider = candidatos[0] || null;
+  const hayGanadorValido = Boolean(lider && lider.prestigioTemporada > 0);
+  const ganadores = hayGanadorValido
+    ? candidatos.filter((c) => c.prestigioTemporada === lider.prestigioTemporada)
+    : [];
+  const idsGanadores = new Set(ganadores.map((g) => g.id));
 
   const reliquiaFinal = reliquiaCampeon || {
     id: `reliquia_campeon_${temporadaSalienteId}`,
@@ -224,16 +254,24 @@ export async function cerrarTemporadaYProclamarCampeon(
     rareza: "Legendario",
     slot: "pequeno",
     tamano: "Pequeño",
+    temporadaId: temporadaSalienteId,
+    unica: true,
     descripcion: `Otorgado al campeón con mayor prestigio de ${nombreTemporadaSaliente}.`,
     equipado: false
   };
+
+  const fechaCierre = new Date().toISOString();
 
   for (const cand of candidatos) {
     const updates = {
       prestigioTemporada: 0
     };
 
-    if (ganador && cand.id === ganador.id && cand.prestigioTemporada > 0) {
+    if (modoConsolidacionPrestigio === "sumar_al_cierre" && cand.prestigioTemporada > 0) {
+      updates.prestigio = cand.prestigio + cand.prestigioTemporada;
+    }
+
+    if (idsGanadores.has(cand.id)) {
       const titulosPrevios = Array.isArray(cand.data.titulosTemporada)
         ? cand.data.titulosTemporada
         : [];
@@ -246,7 +284,7 @@ export async function cerrarTemporadaYProclamarCampeon(
             temporadaId: temporadaSalienteId,
             nombre: `Campeón de ${nombreTemporadaSaliente}`,
             emblema: "🏆",
-            fecha: new Date().toISOString()
+            fecha: fechaCierre
           }
         ];
       }
@@ -271,6 +309,19 @@ export async function cerrarTemporadaYProclamarCampeon(
     await setDoc(cand.ref, updates, { merge: true });
   }
 
+  const resumenCierre = {
+    temporadaId: temporadaSalienteId,
+    nombreTemporada: nombreTemporadaSaliente,
+    fechaCierre,
+    modoConsolidacionPrestigio,
+    ganadorId: hayGanadorValido ? lider.id : null,
+    ganadoresIds: Array.from(idsGanadores),
+    prestigioTemporadaGanador: hayGanadorValido ? lider.prestigioTemporada : 0,
+    reliquia: reliquiaFinal
+  };
+
+  await setDoc(cierreRef, resumenCierre, { merge: true });
+
   if (nuevaTemporadaId) {
     await setDoc(
       doc(db, "configuracion", "temporadaActual"),
@@ -278,11 +329,17 @@ export async function cerrarTemporadaYProclamarCampeon(
         temporadaId: nuevaTemporadaId,
         nombreTemporada: nombreNuevaTemporada || nuevaTemporadaId,
         episodioNumero: 1,
-        fechaInicio: new Date().toISOString()
+        fechaInicio: fechaCierre
       },
       { merge: true }
     );
   }
 
-  return ganador ? { ganadorId: ganador.id, reliquia: reliquiaFinal } : null;
+  return {
+    yaCerrada: false,
+    ganadorId: resumenCierre.ganadorId,
+    ganadoresIds: resumenCierre.ganadoresIds,
+    reliquia: reliquiaFinal,
+    cierre: resumenCierre
+  };
 }

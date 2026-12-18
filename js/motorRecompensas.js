@@ -194,9 +194,10 @@ seguidores = deduplicarSeguidores([
     seguidores
   };
 
-  if (!yaRecompensadoEsteLibro) {
+if (!yaRecompensadoEsteLibro) {
     updates.xp = increment(xpFinal);
     updates.prestigio = increment(prestigioFinal);
+    updates.prestigioTemporada = increment(prestigioFinal);
     updates.marcapaginas = increment(marcapaginasFinal);
     updates.paginasLeidas = increment(paginasNum);
     updates.librosCompletados = increment(1);
