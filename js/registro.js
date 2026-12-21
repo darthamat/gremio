@@ -156,10 +156,10 @@ document.addEventListener("DOMContentLoaded", () => {
         sabiduria: 10,
         constitucion: 10,
         carisma: 10,
-        fatiga: 0,
-        mente: 0,
-        corazon: 0,
-        suerte: 0
+        fatiga: 10,
+        mente: 10,
+        corazon: 10,
+        suerte: 10
       });
 
       window.location.href = "carga.html";
