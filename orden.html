@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cónclave de la Tinta - El Gremio</title>
     
     <!-- Hojas de estilo -->
@@ -14,7 +15,7 @@
     <!-- NAVEGACIÓN DE RETORNO -->
     <div class="guild-nav-bar">
         <a href="gremio.html" class="btn-back-dashboard">
-            <span class="btn-icon">←</span> Volver al Gremio
+            <span class="btn-icon" aria-hidden="true">←</span> Volver al Gremio
         </a>
     </div>
 
@@ -27,7 +28,7 @@
         <div class="tree-level level-cuspide">
             <div class="tree-node leader-node">
                 <div class="avatar-frame">
-                    <img src="img/aurelius-vane.jpg" alt="Aurelius Vane" class="node-avatar">
+                    <img src="img/aurelius-vane.jpg" alt="Aurelius Vane" class="node-avatar" onerror="this.onerror=null;this.src='img/default-avatar.jpg';">
                 </div>
                 <span class="node-title">Gran Bibliotecario</span>
                 <span class="node-name">Aurelius Vane</span>
@@ -58,7 +59,7 @@
             <!-- La Gran Lectora -->
             <div class="tree-node officer-node">
                 <div class="avatar-frame">
-                    <img src="img/elena-astralis.jpg" alt="Lady Elena" class="node-avatar">
+                    <img src="img/elena-astralis.jpg" alt="Lady Elena" class="node-avatar" onerror="this.onerror=null;this.src='img/default-avatar.jpg';">
                 </div>
                 <span class="node-title">La Gran Lectora</span>
                 <span class="node-name">Lady Elena Astralis</span>
@@ -80,7 +81,7 @@
             <!-- El Gran Cazador -->
             <div class="tree-node officer-node">
                 <div class="avatar-frame">
-                    <img src="img/thorne-shadowbane.jpg" alt="Thorne" class="node-avatar">
+                    <img src="img/thorne-shadowbane.jpg" alt="Thorne" class="node-avatar" onerror="this.onerror=null;this.src='img/default-avatar.jpg';">
                 </div>
                 <span class="node-title">El Gran Cazador</span>
                 <span class="node-name">Thorne Shadowbane</span>
@@ -102,7 +103,7 @@
             <!-- El Gran Herrero -->
             <div class="tree-node officer-node">
                 <div class="avatar-frame">
-                    <img src="img/bruno-ironmark.jpg" alt="Bruno" class="node-avatar">
+                    <img src="img/bruno-ironmark.jpg" alt="Bruno" class="node-avatar" onerror="this.onerror=null;this.src='img/default-avatar.jpg';">
                 </div>
                 <span class="node-title">El Gran Herrero</span>
                 <span class="node-name">Bruno Markahierro</span>
@@ -124,7 +125,7 @@
             <!-- El Gran Bardo -->
             <div class="tree-node officer-node">
                 <div class="avatar-frame">
-                    <img src="img/lyrandel-whisperwind.jpg" alt="Lyrandel" class="node-avatar">
+                    <img src="img/lyrandel-whisperwind.jpg" alt="Lyrandel" class="node-avatar" onerror="this.onerror=null;this.src='img/default-avatar.jpg';">
                 </div>
                 <span class="node-title">La Gran Barda Élfica</span>
                 <span class="node-name">Lyrandel Susurroviento</span>
@@ -132,7 +133,7 @@
                 <div class="node-tooltip">
                     <div class="tooltip-header">
                         <h4>Lyrandel Susurroviento</h4>
-                        <span class="tooltip-role">Custodio de Romances y Mitos</span>
+                        <span class="tooltip-role">Custodia de Romances y Mitos</span>
                     </div>
                     <p class="tooltip-lore">Conoce todos los cuentos, líricas y leyendas jamás escritas. Puedes consultarle sobre cualquier relato.</p>
                     <div class="tooltip-stats">
@@ -146,7 +147,7 @@
             <!-- El Gran Cartógrafo -->
             <div class="tree-node officer-node">
                 <div class="avatar-frame">
-                    <img src="img/zephyr-compass.jpg" alt="Zephyr" class="node-avatar">
+                    <img src="img/zephyr-compass.jpg" alt="Zephyr" class="node-avatar" onerror="this.onerror=null;this.src='img/default-avatar.jpg';">
                 </div>
                 <span class="node-title">La Gran Cartógrafa</span>
                 <span class="node-name">Zephyr Compass</span>
@@ -170,24 +171,33 @@
         <!-- LÍNEA CONECTOR VERTICAL -->
         <div class="connector-vertical"></div>
 
-        <!-- NIVEL 3: AVATAR DEL USUARIO CON MÁS NIVEL (TOP USER) -->
+        <!-- NIVEL 3A: CAMPEÓN DE LA TEMPORADA PASADA -->
+        <div class="tree-level level-past-champion" id="contenedor-campeon-anterior">
+            <p class="sin-datos">Cargando campeón de la temporada anterior...</p>
+        </div>
+
+        <!-- LÍNEA CONECTOR VERTICAL -->
+        <div class="connector-vertical"></div>
+
+        <!-- NIVEL 3B: CAMPEÓN ACTUAL (DINÁMICO POR PRESTIGIO DE TEMPORADA) -->
         <div class="tree-level level-top-user" id="contenedor-campeon">
             <div class="tree-node top-node">
                 <div class="avatar-frame gold-frame">
-                    <img src="img/default-top-avatar.jpg" alt="Campeón del Gremio" class="node-avatar" id="top-user-avatar">
+                    <img src="img/default-top-avatar.jpg" alt="Campeón de Temporada" class="node-avatar" id="top-user-avatar" onerror="this.onerror=null;this.src='img/default-avatar.jpg';">
                 </div>
-                <span class="node-title">Campeón del Gremio</span>
+                <span class="node-title">Campeón/a</span>
                 <span class="node-name" id="top-user-name">Cargando...</span>
 
                 <div class="node-tooltip">
                     <div class="tooltip-header">
-                        <h4 id="tooltip-top-name">Campeón del Gremio</h4>
-                        <span class="tooltip-role">Líder del Escalafón de Aventureros</span>
+                        <h4 id="tooltip-top-name">Campeón</h4>
+                        <span class="tooltip-role">Líder Actual de la Temporada</span>
                     </div>
-                    <p class="tooltip-lore">El aventurero con mayor nivel y experiencia alcanzada en el Gremio.</p>
+                    <p class="tooltip-lore">El aventurero con mayor prestigio de temporada tras las últimas lecturas.</p>
                     <div class="tooltip-stats">
-                        <div class="stat-row"><span>Nivel:</span> <strong id="top-user-level">--</strong></div>
-                        <div class="stat-row"><span>Puntos de Experiencia:</span> <strong id="top-user-xp">--</strong></div>
+                        <div class="stat-row"><span>Prestigio Temporada:</span> <strong id="top-user-prestigio">--</strong></div>
+                        <div class="stat-row"><span>Libros:</span> <strong id="top-user-libros">--</strong></div>
+                        <div class="stat-row"><span>Páginas:</span> <strong id="top-user-paginas">--</strong></div>
                     </div>
                 </div>
             </div>
@@ -198,14 +208,14 @@
 
         <!-- NIVEL 4: FILAS DE 5 USUARIOS (DINÁMICO DESDE FIRESTORE) -->
         <div class="tree-level level-members-grid" id="lista-aventureros">
-            <!-- Se poblará vía JavaScript (orden.js) agrupando a los usuarios en filas de 5 -->
+            <!-- Se poblará vía JavaScript (orden.js) -->
         </div>
 
     </div>
 </section>
 
 <!-- Carga del JS como MÓDULO -->
- <script type="module" src="js/auth-guard.js"></script>
+<script type="module" src="js/auth-guard.js"></script>
 <script type="module" src="js/orden.js"></script>
 </body>
 </html>

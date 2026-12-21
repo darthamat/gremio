@@ -326,6 +326,7 @@
 }
 
 /* 🛡️ LISTA DEL RESTO DE AVENTUREROS */
+/*
 #lista-aventureros {
     display: flex;
     flex-direction: column;
@@ -341,6 +342,7 @@
     padding: 12px 18px;
     transition: background 0.2s ease, border-color 0.2s ease;
 }
+    */
 
 .aventurero-item:hover {
     background: #1f202c;

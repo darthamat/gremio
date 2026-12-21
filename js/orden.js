@@ -1,10 +1,18 @@
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  doc,
+  getDoc
+} from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
 import { obtenerArquetipoPorId } from "./arquetipos.js";
 
 const auth = getAuth(app);
 const db = getFirestore(app);
+
+const AVATAR_FALLBACK = "img/default-avatar.jpg";
 
 const PALMARES_PNJ = {
   "aurelius vane": [],
@@ -24,6 +32,78 @@ onAuthStateChanged(auth, async (user) => {
   await cargarOrdenAventureros();
 });
 
+function escaparHtml(texto = "") {
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function resolverAvatar(data = {}) {
+  const candidato = data.photoURL || data.avatar || data.imagen_avatar || "";
+  if (!candidato || typeof candidato !== "string") return AVATAR_FALLBACK;
+  return candidato.startsWith("/") ? candidato.slice(1) : candidato;
+}
+
+async function obtenerCampeonTemporadaAnterior(aventureros = []) {
+  // 1. Intentar leer configuración explícita de cierre de temporada
+  try {
+    const [prevSnap, actualSnap] = await Promise.all([
+      getDoc(doc(db, "configuracion", "temporadaAnterior")),
+      getDoc(doc(db, "configuracion", "temporadaActual"))
+    ]);
+
+    const rawPrev = prevSnap.exists() ? prevSnap.data() : null;
+    const rawActual = actualSnap.exists() ? actualSnap.data() : null;
+    const fuente =
+      rawPrev?.campeon ||
+      rawPrev?.campeonAnterior ||
+      rawActual?.campeonAnterior ||
+      rawPrev ||
+      null;
+
+    if (fuente && (fuente.nombre || fuente.uid || fuente.userId)) {
+      const idMatch = fuente.uid || fuente.userId || fuente.id;
+      const docMatch = idMatch ? aventureros.find((a) => a.id === idMatch) : null;
+      return {
+        nombre: fuente.nombre || docMatch?.nombre || "Campeón Anterior",
+        clase: fuente.clase || docMatch?.clase || "Aventurero",
+        avatar: resolverAvatar({
+          photoURL: fuente.photoURL || docMatch?.avatar,
+          imagen_avatar: fuente.imagen_avatar
+        }),
+        temporadaLabel:
+          fuente.temporadaId ||
+          rawPrev?.temporadaId ||
+          rawActual?.temporadaAnteriorId ||
+          "Temporada anterior",
+        prestigioTemporada: Number(fuente.prestigioTemporada ?? fuente.prestigio ?? 0) || 0,
+        titulosTemporada: docMatch?.titulosTemporada || []
+      };
+    }
+  } catch (err) {
+    console.warn("Aviso al leer campeón de temporada anterior:", err);
+  }
+
+  // 2. Fallback: buscar el último título de campeón guardado en los aventureros
+  let mejorTitulo = null;
+  for (const av of aventureros) {
+    if (!Array.isArray(av.titulosTemporada) || av.titulosTemporada.length === 0) continue;
+    const ultimo = av.titulosTemporada[av.titulosTemporada.length - 1];
+    mejorTitulo = {
+      nombre: av.nombre,
+      clase: av.clase,
+      avatar: av.avatar,
+      temporadaLabel: ultimo?.nombre || ultimo?.temporadaId || "Temporada anterior",
+      prestigioTemporada: Number(ultimo?.prestigioTemporada ?? ultimo?.prestigio ?? 0) || 0,
+      titulosTemporada: av.titulosTemporada
+    };
+  }
+
+  return mejorTitulo;
+}
+
 async function cargarOrdenAventureros() {
   try {
     const aventurerosRef = collection(db, "aventureros");
@@ -32,48 +112,48 @@ async function cargarOrdenAventureros() {
     let listaAventureros = [];
 
     snapshot.forEach((docSnap) => {
-      const data = docSnap.data();
+      const data = docSnap.data() || {};
       const arquetipo = obtenerArquetipoPorId(data.clase);
 
-      // No copiamos `prestigio` histórico al ranking público para mantenerlo privado.
       listaAventureros.push({
         id: docSnap.id,
         nombre: data.nombre || data.nombreReal || data.email || "Aventurero Anónimo",
         claseRaw: data.clase || "",
-        clase: arquetipo.nombre,
+        clase: arquetipo?.nombre || data.clase || "Aventurero",
         rol: data.rol || data.tipoUsuario || "Aventurero",
         prestigioTemporada: Number(data.prestigioTemporada) || 0,
         titulosTemporada: Array.isArray(data.titulosTemporada) ? data.titulosTemporada : [],
-        avatar: data.imagen_avatar || data.photoURL || data.avatar || "/img/default-avatar.jpg",
+        avatar: resolverAvatar(data),
         paginasLeidas: Number(data.paginasLeidas) || 0,
         librosCompletados: Number(data.librosCompletados) || 0
       });
     });
 
-    // 1. Filtrar para excluir al usuario 'admin' (por nombre o rol)
+    // Excluir cuentas administrativas
     listaAventureros = listaAventureros.filter((a) => {
-      const nombre = (a.nombre || "").toLowerCase();
-      const rol = (a.rol || "").toLowerCase();
+      const nombre = a.nombre.toLowerCase();
+      const rol = a.rol.toLowerCase();
       return nombre !== "admin" && rol !== "admin";
     });
 
     if (listaAventureros.length === 0) {
-      console.warn("No se encontró ningún aventurero válido.");
+      mostrarCampeonAnterior(null);
+      mostrarCampeonActual(null);
+      mostrarRestoAventureros([]);
       return;
     }
 
-    // 2. Extraer Archimago
-    const archimagoIndex = listaAventureros.findIndex(
+    // Separar Archimago si existe como cuenta real (sin borrar el árbol PNJ superior)
+    const idxArchimago = listaAventureros.findIndex(
       (a) =>
-        (a.rol && a.rol.toLowerCase() === "archimago") ||
-        (a.claseRaw && a.claseRaw.toLowerCase() === "archimago")
+        a.rol.toLowerCase() === "archimago" ||
+        a.claseRaw.toLowerCase() === "archimago"
     );
-    let archimago = null;
-    if (archimagoIndex !== -1) {
-      archimago = listaAventureros.splice(archimagoIndex, 1)[0];
+    if (idxArchimago !== -1) {
+      listaAventureros.splice(idxArchimago, 1);
     }
 
-    // 3. Ordenar por Prestigio de Temporada (Desc) con desempates públicos
+    // Orden dinámico por prestigio de temporada
     listaAventureros.sort((a, b) => {
       if (b.prestigioTemporada !== a.prestigioTemporada) {
         return b.prestigioTemporada - a.prestigioTemporada;
@@ -84,70 +164,91 @@ async function cargarOrdenAventureros() {
       if (b.paginasLeidas !== a.paginasLeidas) {
         return b.paginasLeidas - a.paginasLeidas;
       }
-      return a.nombre.localeCompare(b.nombre);
+      return a.nombre.localeCompare(b.nombre, "es");
     });
 
-    // 4. Campeón de la temporada: el #1 de la clasificación
-    const campeon = listaAventureros.length > 0 ? listaAventureros[0] : null;
+    const campeonAnterior = await obtenerCampeonTemporadaAnterior(listaAventureros);
+    const campeonActual = listaAventureros[0] || null;
+    const resto = listaAventureros.slice(1);
 
-    // 5. Señores del Gremio: del puesto #2 al #6
-    const senoresGremio = listaAventureros.length > 1 ? listaAventureros.slice(1, 6) : [];
-
-    // 6. Renderizar cada bloque en el DOM
-    mostrarArchimago(archimago);
-    mostrarCampeon(campeon);
-    mostrarSenoresGremio(senoresGremio);
-    mostrarRestoAventureros(listaAventureros);
+    mostrarCampeonAnterior(campeonAnterior);
+    mostrarCampeonActual(campeonActual);
+    mostrarRestoAventureros(resto);
   } catch (error) {
     console.error("Error al cargar la Orden de Aventureros:", error);
   }
 }
 
-// 🧙‍♂️ Renderizar Archimago
-function mostrarArchimago(archimago) {
-  const contenedor = document.getElementById("contenedor-archimago");
+function mostrarCampeonAnterior(campeon) {
+  const contenedor = document.getElementById("contenedor-campeon-anterior");
   if (!contenedor) return;
 
-  if (!archimago) {
-    contenedor.innerHTML = `<p class="sin-datos">No hay un Archimago designado.</p>`;
+  if (!campeon) {
+    contenedor.innerHTML = `
+      <div class="campeon-card campeon-anterior-card campeon-vacio">
+        <div class="corona-badge">🏛️ CAMPEÓN TEMPORADA ANTERIOR</div>
+        <p class="sin-datos">Aún no hay campeón registrado de la temporada pasada.</p>
+      </div>
+    `;
     return;
   }
 
   contenedor.innerHTML = `
-    <div class="archimago-card">
-      <div class="badge-rol">🧙‍♂️ ARCHIMAGO SUPREMO</div>
-      <div class="avatar-frame">
-        <img src="${archimago.avatar}" alt="${archimago.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
+    <div class="campeon-card campeon-anterior-card">
+      <div class="corona-badge">🏛️ CAMPEÓN · ${escaparHtml(campeon.temporadaLabel)}</div>
+      <div class="campeon-avatar-frame">
+        <img src="${escaparHtml(campeon.avatar)}" alt="${escaparHtml(campeon.nombre)}" onerror="this.onerror=null;this.src='${AVATAR_FALLBACK}';">
       </div>
-      <h2>${archimago.nombre}${renderizarMedallasTemporada(archimago.titulosTemporada)}</h2>
-      <span class="clase-nivel">${archimago.clase}</span>
-      <div class="stats">
-        <span>✨ Prestigio Temporada: <strong>${Math.round(archimago.prestigioTemporada)}</strong></span>
-        <span>📖 Páginas: <strong>${archimago.paginasLeidas}</strong></span>
-        <span>📚 Libros: <strong>${archimago.librosCompletados}</strong></span>
-      </div>
+      <h2>${escaparHtml(campeon.nombre)}${renderizarMedallasTemporada(campeon.titulosTemporada)}</h2>
+      <span class="campeon-clase">${escaparHtml(campeon.clase)}</span>
+      ${
+        campeon.prestigioTemporada > 0
+          ? `<div class="campeon-stats"><span>✨ Prestigio Final: <strong>${Math.round(campeon.prestigioTemporada)}</strong></span></div>`
+          : ""
+      }
     </div>
   `;
 }
 
-// 👑 Renderizar la tarjeta del Campeón
-function mostrarCampeon(campeon) {
-  const contenedorCampeon = document.getElementById("contenedor-campeon");
-  if (!contenedorCampeon) return;
+function mostrarCampeonActual(campeon) {
+  const contenedor = document.getElementById("contenedor-campeon");
+  if (!contenedor) return;
 
   if (!campeon) {
-    contenedorCampeon.innerHTML = `<p class="sin-datos">No hay un Campeón en la Orden.</p>`;
+    contenedor.innerHTML = `<p class="sin-datos">No hay un Campeón de temporada todavía.</p>`;
     return;
   }
 
-  contenedorCampeon.innerHTML = `
+  const avatarImg = document.getElementById("top-user-avatar");
+  const nameEl = document.getElementById("top-user-name");
+  const tooltipName = document.getElementById("tooltip-top-name");
+  const prestigioEl = document.getElementById("top-user-prestigio");
+  const librosEl = document.getElementById("top-user-libros");
+  const paginasEl = document.getElementById("top-user-paginas");
+
+  if (avatarImg && nameEl && prestigioEl && librosEl && paginasEl) {
+    avatarImg.src = campeon.avatar;
+    avatarImg.alt = campeon.nombre;
+    avatarImg.onerror = () => {
+      avatarImg.onerror = null;
+      avatarImg.src = AVATAR_FALLBACK;
+    };
+    nameEl.innerHTML = `${escaparHtml(campeon.nombre)}${renderizarMedallasTemporada(campeon.titulosTemporada)}`;
+    if (tooltipName) tooltipName.textContent = campeon.nombre;
+    prestigioEl.textContent = Math.round(campeon.prestigioTemporada);
+    librosEl.textContent = campeon.librosCompletados;
+    paginasEl.textContent = campeon.paginasLeidas;
+    return;
+  }
+
+  contenedor.innerHTML = `
     <div class="campeon-card">
       <div class="corona-badge">👑 CAMPEÓN DE TEMPORADA</div>
       <div class="campeon-avatar-frame">
-        <img src="${campeon.avatar}" alt="${campeon.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
+        <img src="${escaparHtml(campeon.avatar)}" alt="${escaparHtml(campeon.nombre)}" onerror="this.onerror=null;this.src='${AVATAR_FALLBACK}';">
       </div>
-      <h2>${campeon.nombre}${renderizarMedallasTemporada(campeon.titulosTemporada)}</h2>
-      <span class="campeon-clase">${campeon.clase}</span>
+      <h2>${escaparHtml(campeon.nombre)}${renderizarMedallasTemporada(campeon.titulosTemporada)}</h2>
+      <span class="campeon-clase">${escaparHtml(campeon.clase)}</span>
       <div class="campeon-stats">
         <span>✨ Prestigio Temporada: <strong>${Math.round(campeon.prestigioTemporada)}</strong></span>
         <span>📖 Páginas: <strong>${campeon.paginasLeidas}</strong></span>
@@ -157,35 +258,6 @@ function mostrarCampeon(campeon) {
   `;
 }
 
-// 🛡️ Renderizar Señores del Gremio
-function mostrarSenoresGremio(senores) {
-  const contenedor = document.getElementById("contenedor-senores");
-  if (!contenedor) return;
-
-  contenedor.innerHTML = "";
-
-  if (senores.length === 0) {
-    contenedor.innerHTML = `<p class="sin-datos">No hay Señores del Gremio por el momento.</p>`;
-    return;
-  }
-
-  senores.forEach((senor, index) => {
-    const card = document.createElement("div");
-    card.className = "senor-card";
-    card.innerHTML = `
-      <div class="badge-senor">🛡️ SEÑOR #${index + 1}</div>
-      <img class="mini-avatar" src="${senor.avatar}" alt="${senor.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
-      <div class="info">
-        <strong>${senor.nombre}${renderizarMedallasTemporada(senor.titulosTemporada)}</strong>
-        <span>${senor.clase}</span>
-      </div>
-      <span class="prestigio" title="Prestigio de temporada">✨ ${Math.round(senor.prestigioTemporada)}</span>
-    `;
-    contenedor.appendChild(card);
-  });
-}
-
-// 📜 Renderizar la lista completa de aventureros
 function mostrarRestoAventureros(lista) {
   const contenedorLista = document.getElementById("lista-aventureros");
   if (!contenedorLista) return;
@@ -193,19 +265,20 @@ function mostrarRestoAventureros(lista) {
   contenedorLista.innerHTML = "";
 
   if (lista.length === 0) {
-    contenedorLista.innerHTML = `<p class="sin-mas-aventureros">No hay aventureros registrados.</p>`;
+    contenedorLista.innerHTML = `<p class="sin-mas-aventureros">No hay más aventureros en la clasificación.</p>`;
     return;
   }
 
-  lista.forEach((aventurero, index) => {
+  lista.forEach((aventurero, idx) => {
+    const puestoReal = idx + 2; // #1 es el campeón actual
     const item = document.createElement("div");
     item.className = "aventurero-item";
     item.innerHTML = `
-      <span class="puesto">#${index + 1}</span>
-      <img class="mini-avatar" src="${aventurero.avatar}" alt="${aventurero.nombre}" onerror="this.onerror=null; this.src='/img/default-avatar.jpg';">
+      <span class="puesto">#${puestoReal}</span>
+      <img class="mini-avatar" src="${escaparHtml(aventurero.avatar)}" alt="${escaparHtml(aventurero.nombre)}" onerror="this.onerror=null;this.src='${AVATAR_FALLBACK}';">
       <div class="info">
-        <strong>${aventurero.nombre}${renderizarMedallasTemporada(aventurero.titulosTemporada)}</strong>
-        <span>${aventurero.clase}</span>
+        <strong>${escaparHtml(aventurero.nombre)}${renderizarMedallasTemporada(aventurero.titulosTemporada)}</strong>
+        <span>${escaparHtml(aventurero.clase)}</span>
       </div>
       <span class="prestigio" title="Prestigio de temporada">✨ ${Math.round(aventurero.prestigioTemporada)}</span>
     `;
@@ -218,8 +291,8 @@ function renderizarMedallasTemporada(titulosTemporada = []) {
 
   return titulosTemporada
     .map((t) => {
-      const etiqueta = t.nombre || `Campeón de ${t.temporadaId || "Temporada"}`;
-      const icono = t.emblema || "🏆";
+      const etiqueta = escaparHtml(t?.nombre || `Campeón de ${t?.temporadaId || "Temporada"}`);
+      const icono = escaparHtml(t?.emblema || "🏆");
       return `<span class="badge-campeon-temporada" title="${etiqueta}" style="margin-left: 6px; cursor: help;">${icono}</span>`;
     })
     .join("");
@@ -233,9 +306,7 @@ function aplicarLaurelesAPnjs() {
 
     const clave = nombreEl.textContent.trim().toLowerCase();
     const titulos = PALMARES_PNJ[clave] || [];
-    if (titulos.length === 0) return;
-
-    if (nodo.querySelector(".laureles-pnj")) return;
+    if (titulos.length === 0 || nodo.querySelector(".laureles-pnj")) return;
 
     const span = document.createElement("span");
     span.className = "laureles-pnj";
