@@ -184,7 +184,9 @@ export async function registrarCronicaHallazgo(
       .join("\n");
 
     const textoIA = await consultarWorkerCronica(prompt, { tipo: `hito_${tipo}`, nombreHallazgo });
-    if (textoIA) cronicaTexto = textoIA;
+    if (textoIA && !textoContradiceRareza(textoIA, rarezaCanon)) {
+  cronicaTexto = textoIA;
+}
   }
 
   const registro = {
@@ -416,4 +418,22 @@ export async function renderizarCronicasConclave(
     console.error("Error al cargar Crónicas del Cónclave:", err);
     contenedor.innerHTML = `<p style="color:#ff6b6b;">No se pudieron consultar los pergaminos del Cónclave.</p>`;
   }
+}
+
+function etiquetaRarezaCanonica(rareza = "") {
+  const norm = normalizarRareza(rareza);
+  if (norm === "legendaria" || norm === "legendario") return "Legendaria";
+  if (norm === "epica" || norm === "epico") return "Épica";
+  if (norm === "rara" || norm === "raro") return "Rara";
+  if (norm === "comun" || norm === "comun") return "Común";
+  return rareza ? String(rareza).trim() : "";
+}
+
+function textoContradiceRareza(texto = "", rarezaCanon = "") {
+  const t = normalizarRareza(texto);
+  const r = normalizarRareza(rarezaCanon);
+  if (!t || !r) return false;
+  if (r === "rara" && /\blegendari[oa]s?\b/.test(t)) return true;
+  if (r === "comun" && /\b(rar[oa]s?|epic[oa]s?|legendari[oa]s?)\b/.test(t)) return true;
+  return false;
 }
