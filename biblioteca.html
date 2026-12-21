@@ -43,12 +43,21 @@
     </div>
   </section>
 
-  <!-- Estantería de Madera Virtual -->
-  <main class="estanteria-contenedor">
-    <div id="estante-libros" class="estante"></div>
-    <div class="tabla-madera"></div>
-  </main>
+<div class="biblioteca-controles" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px;">
+  <label for="filtro-anio-biblioteca" style="font-weight: bold;">📅 Año:</label>
+  <select id="filtro-anio-biblioteca" style="padding: 6px 10px; border-radius: 6px;">
+    <option value="todos">Todos los años</option>
+  </select>
+  <span id="resumen-estantes-biblioteca" style="font-size: 0.9rem; opacity: 0.85;"></span>
+</div>
 
+
+
+  <!-- Estantería de Madera Virtual -->
+<main class="estanteria-contenedor">
+    <div id="estante-libros" class="biblioteca-multi-estante"></div>
+  </main>
+  
   <!-- Modal para Registrar Nuevo Libro Leído -->
   <div id="modal-libro" class="modal oculto">
     <div class="modal-contenido">
