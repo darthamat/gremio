@@ -1,6 +1,6 @@
 import { db } from './firebase-config.js';
 import { doc, getDoc } from 'https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js';
-import { renderizarCronicasConclave } from "./js/cronicasConclave.js";
+import { renderizarCronicasConclave } from "./cronicasConclave.js";
 renderizarCronicasConclave(db, "contenedor-cronicas-conclave");
 
 async function cargarRetoActualGremio() {
