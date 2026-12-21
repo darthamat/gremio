@@ -1935,7 +1935,8 @@ export function evaluarSeguidorObtenido({
   prestigioUsuario = 0,
   nivelUsuario = null
 }) {
-  const actuales = Array.isArray(acompanantesActivos) ? [...acompanantesActivos] : [];
+
+ const actuales = Array.isArray(acompanantesActivos) ? [...acompanantesActivos] : [];
   const prestigio = Number(prestigioUsuario) || 0;
   //const limite = obtenerLimiteAcompanantesPorPrestigio(prestigio); // antiguo limite por prestigio
   const limite =

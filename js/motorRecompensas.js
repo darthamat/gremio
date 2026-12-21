@@ -88,7 +88,9 @@ export async function aplicarRecompensasFinalizacionLibro({
   const data = snap.data();
   const paginasNum = Math.max(0, Number(paginas) || 0);
   const prestigioActual = Number(data.prestigio) || 0;
+  const prestigioTemporadaActual = Number(data.prestigioTemporada) || 0;
   const nivelActual = Number(data.nivel) || 1;
+ const prestigioParaSeguidor = prestigioActual + prestigioTemporadaActual;
 
   const completadosPrevios = Array.isArray(data.librosRecompensadosIds)
     ? data.librosRecompensadosIds
@@ -134,7 +136,7 @@ export async function aplicarRecompensasFinalizacionLibro({
     const evalRes = evaluarSeguidorObtenido({
       seguidorObtenido: candidato,
       acompanantesActivos: seguidores,
-      prestigioUsuario: prestigioActual,
+      prestigioUsuario: prestigioParaSeguidor,
       nivelUsuario: nivelActual
     });
 
