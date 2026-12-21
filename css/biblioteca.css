@@ -324,3 +324,13 @@ display: grid;
 .balda-estanteria .lomo-libro {
   flex: 0 0 auto;
 }
+
+.biblioteca-controles {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 0 auto 14px auto;
+  max-width: 900px;
+}
