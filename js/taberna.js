@@ -13,6 +13,10 @@ import {
   arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { app } from "./firebase-config.js";
+import {
+  generarIntervencionesSeguidoresEnComentario,
+  renderizarIntervencionesSeguidoresHtml
+} from "./vocesSeguidoresTaberna.js";
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -167,6 +171,7 @@ async function cargarHilosTaberna(tipoSeccion) {
               const usuarioSeguro = escapeHTML(c.nombreUsuario || "Aventurero del Gremio");
               const opinionSegura = escapeHTML(c.opinion || "");
               const puntuacionSegura = Number(c.puntuacion || 0);
+              const vocesHtml = renderizarIntervencionesSeguidoresHtml(c.intervencionesSeguidores);
               return `
             <div class="comentario-item">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
@@ -174,6 +179,7 @@ async function cargarHilosTaberna(tipoSeccion) {
                 <span class="estrellas-badge">⭐ Puntuación: ${puntuacionSegura} / 10</span>
               </div>
               <p style="margin: 4px 0 0 0; font-size: 0.9rem; color: #3b2219; white-space: pre-line;">${opinionSegura}</p>
+              ${vocesHtml}
             </div>
           `;
             })
@@ -229,12 +235,27 @@ window.enviarOpinionHilo = async function (hiloId) {
   }
 
   try {
+    // Refresca seguidores por si el usuario acaba de desbloquear alguno en su perfil
+    const userSnap = await getDoc(doc(db, "aventureros", currentUser.uid));
+    if (userSnap.exists()) {
+      userDataActual = userSnap.data();
+    }
+
     const hiloRef = doc(db, "taberna_hilos", hiloId);
+    const hiloSnap = await getDoc(hiloRef);
+    const tituloLibro = hiloSnap.exists() ? hiloSnap.data()?.tituloLibro || "" : "";
+
+    const intervencionesSeguidores = generarIntervencionesSeguidoresEnComentario(
+      userDataActual.seguidores || [],
+      { tituloLibro }
+    );
+
     const nuevoComentario = {
       userId: currentUser.uid,
       nombreUsuario: userDataActual.nombre || "Aventurero del Gremio",
       puntuacion,
       opinion,
+      intervencionesSeguidores,
       fecha: new Date().toISOString()
     };
 
@@ -242,7 +263,7 @@ window.enviarOpinionHilo = async function (hiloId) {
       comentarios: arrayUnion(nuevoComentario)
     });
 
-    alert("🍺 ¡Tu reseña y puntuación han quedado grabadas en el hilo de la Taberna!");
+    alert("🍺 ¡Tu reseña, puntuación y las voces de tu séquito han quedado grabadas en el hilo!");
     textOpinion.value = "";
     await cargarHilosTaberna(seccionActiva);
   } catch (err) {
