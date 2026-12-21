@@ -18,16 +18,42 @@
     <main class="taberna-container">
         <div class="taberna-header">
             <h1>🍺 La Taberna del Gremio</h1>
-            <p>El calor del hogar y el debate eterno sobre los mundos explorados.</p>
+            <p>Un hilo por cada obra explorada: reseñas, respuestas anidadas y las voces de tu séquito.</p>
         </div>
 
-        <div class="tabs-foro">
-            <button class="btn-tab-foro activo" data-seccion="retos">⚔️ Retos Mensuales</button>
-            <button class="btn-tab-foro" data-seccion="misiones">📜 Misiones Secundarias</button>
+        <div class="tabs-foro" role="tablist" aria-label="Filtrar hilos por origen">
+            <button type="button" class="btn-tab-foro activo" data-seccion="todas">📚 Todos los libros</button>
+            <button type="button" class="btn-tab-foro" data-seccion="retos">⚔️ Retos Mensuales</button>
+            <button type="button" class="btn-tab-foro" data-seccion="misiones">📜 Misiones / Lecturas Libres</button>
         </div>
 
-        <div id="contenedor-hilos">
-            <!-- Se cargará dinámicamente desde js/taberna.js -->
+ <div class="taberna-toolbar" style="margin: 12px 0 18px; display: flex; gap: 10px; flex-wrap: wrap;">
+            <input
+                id="buscador-hilos-taberna"
+                type="search"
+                placeholder="Buscar libro o autor en el foro..."
+                aria-label="Buscar libro o autor"
+                style="flex: 1; min-width: 220px; padding: 9px 12px; border-radius: 6px; border: 1px solid #8b5a2b; background: #fff8e7; color: #2a150c;"
+            />
+
+            <select
+                id="filtro-mes-taberna"
+                aria-label="Filtrar hilos por mes"
+                style="padding: 9px 12px; border-radius: 6px; border: 1px solid #8b5a2b; background: #fff8e7; color: #2a150c;"
+            >
+                <option value="">Todos los meses</option>
+            </select>
+
+            <select
+                id="filtro-genero-taberna"
+                aria-label="Filtrar lecturas libres por género"
+                style="padding: 9px 12px; border-radius: 6px; border: 1px solid #8b5a2b; background: #fff8e7; color: #2a150c;"
+            >
+                <option value="">Todos los géneros</option>
+            </select>
+        </div>
+
+        <div id="contenedor-hilos" aria-live="polite">
             <p style="text-align: center; font-style: italic;">Cargando los murmullos de la taberna...</p>
         </div>
     </main>

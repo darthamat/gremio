@@ -1,3 +1,5 @@
+export * from "./data/index.js";
+
 export const BANCO_OBJETOS_MAGICOS = [
   {
     "id": "pluma_cuervo_tinta_eterna",
@@ -6431,9 +6433,205 @@ export const BANCO_SEGUIDORES = [
     }
   }
 
-]; export const BANCO_SEGUIDORES_NORMALIZADO = BANCO_SEGUIDORES.map((seg) => ({
+]; 
+
+
+function inferirArquetipoSeguidor(seg = {}) {
+  const id = String(seg.id || "").toLowerCase();
+  const nombre = String(seg.nombre || "").toLowerCase();
+  const fx = seg.efectos || {};
+
+  if (id.includes("luis") || nombre.includes("gruñón") || nombre.includes("grunon")) return "grunon";
+  if (id.includes("dracula") || id.includes("vampiro") || id.includes("sombra") || id.includes("lovecraft") || id.includes("poe")) return "oscuro";
+  if (id.includes("sherlock") || id.includes("watson") || id.includes("christie") || id.includes("atenea") || id.includes("borges")) return "deductivo";
+  if (id.includes("bardo") || id.includes("musa") || id.includes("wilde") || id.includes("pessoa") || id.includes("scheherazade")) return "lirico";
+  if (id.includes("buho") || id.includes("bartholomew") || id.includes("archivero") || id.includes("lyra") || id.includes("golem")) return "archivista";
+  if (id.includes("orangutan") || id.includes("t_rex") || id.includes("robot") || id.includes("aquiles") || id.includes("lancelot") || id.includes("geralt")) return "marcial";
+  if (id.includes("racoon") || id.includes("sombrerero") || id.includes("alicia") || id.includes("peter_pan") || id.includes("pratchett")) return "caotico";
+  if ((fx.corazon || 0) >= 2 || id.includes("austen") || id.includes("dickens") || id.includes("valjean")) return "sensible";
+  return "general";
+}
+
+const FRASES_POR_ARQUETIPO = {
+  grunon: {
+    gustado: [
+      "Bueno... me ha gustado. No te acostumbres a que lo admita.",
+      "Pues sí, me ha gustado; hoy no toca quejarse del lomo.",
+      "A regañadientes, me ha gustado más que la media de esta taberna."
+    ],
+    normal: [
+      "Ha sido normal. Ni me entusiasma ni me da motivos para bufarte.",
+      "Cumple y ya: ha sido normal, como un lunes sin sopa caliente.",
+      "Paso correcto, ha sido normal; he visto desastres peores."
+    ],
+    no_gustado: [
+      "Pues a mí no me ha gustado. Y lo digo antes de que acabe la ronda.",
+      "No me ha gustado nada; me ha sobrado media estantería.",
+      "Menuda pérdida de tiempo: definitivamente no me ha gustado."
+    ]
+  },
+  oscuro: {
+    gustado: [
+      "Me ha gustado; la sombra de estas páginas deja un regusto exquisito.",
+      "Una velada digna: me ha gustado cómo se cierra la penumbra.",
+      "Me ha gustado más de lo que confesará la luz de las velas."
+    ],
+    normal: [
+      "Ha sido normal: bruma tibia sin llegar a helar la sangre.",
+      "Ni maldición ni prodigio; ha sido normal para una guardia larga.",
+      "Pasa sin dejar cicatriz: ha sido normal entre las criptas."
+    ],
+    no_gustado: [
+      "No me ha gustado; faltaba abismo y sobraba complacencia.",
+      "Sinceramente, no me ha gustado: ni un escalofrío a medianoche.",
+      "No me ha gustado; esperaba más colmillo y menos humo."
+    ]
+  },
+  deductivo: {
+    gustado: [
+      "Me ha gustado; cada pista encajaba con precisión de relojería.",
+      "Excelente construcción: me ha gustado cómo sostuvo el enigma.",
+      "Me ha gustado; el desenlace era coherente sin perder sorpresa."
+    ],
+    normal: [
+      "Ha sido normal: el caso se resuelve, aunque sin coartadas brillantes.",
+      "Correcto sin más; ha sido normal en su método y su ritmo.",
+      "Ha sido normal: había indicios claros, pero faltó chispa."
+    ],
+    no_gustado: [
+      "No me ha gustado; los cabos sueltos cantaban desde el ecuador.",
+      "Elementalmente, no me ha gustado: la deducción cojeaba.",
+      "No me ha gustado; demasiada niebla para tan poca verdad."
+    ]
+  },
+  lirico: {
+    gustado: [
+      "Me ha gustado; hay cadencia y verdad en su cierre.",
+      "Qué buen eco deja: me ha gustado de principio a fin.",
+      "Me ha gustado; merece un brindis antes de cambiar de estribillo."
+    ],
+    normal: [
+      "Ha sido normal: afina a ratos, pero no levanta el salón.",
+      "Ha sido normal; versos correctos sin llegar a conmover.",
+      "Un compás tibio: ha sido normal para la crónica."
+    ],
+    no_gustado: [
+      "No me ha gustado; se le rompió el pulso a mitad del viaje.",
+      "No me ha gustado: le faltó alma y le sobró retórica.",
+      "Desafinado de principio a fin; no me ha gustado."
+    ]
+  },
+  archivista: {
+    gustado: [
+      "Me ha gustado; merece asiento firme en los anales del Gremio.",
+      "Buen orden y buen cierre: me ha gustado catalogarlo.",
+      "Me ha gustado; da gusto devolverlo a su estante sin tachones."
+    ],
+    normal: [
+      "Ha sido normal: cumple el registro sin alterar el inventario.",
+      "Ficha correcta, ha sido normal; ni reliquia ni estorbo.",
+      "Ha sido normal: lectura pasable para sostener la guardia."
+    ],
+    no_gustado: [
+      "No me ha gustado; el ritmo se desordenó antes del índice.",
+      "No me ha gustado: demasiadas hojas de relleno para tan poco sello.",
+      "Con pesar lo anoto: no me ha gustado."
+    ]
+  },
+  marcial: {
+    gustado: [
+      "Me ha gustado; golpe limpio y final a la altura del acero.",
+      "Buena carga: me ha gustado cómo aguantó hasta el último asalto.",
+      "Me ha gustado; salgo del tomo con el pulso arriba."
+    ],
+    normal: [
+      "Ha sido normal: escaramuza digna, sin llegar a batalla mayor.",
+      "Ha sido normal; se sostiene en pie, aunque sin épica.",
+      "Paso firme pero justo: ha sido normal."
+    ],
+    no_gustado: [
+      "No me ha gustado; demasiada charla y poco filo real.",
+      "No me ha gustado: se quedó corto cuando tocaba apretar.",
+      "Guardia pesada: no me ha gustado el combate final."
+    ]
+  },
+  caotico: {
+    gustado: [
+      "¡Me ha gustado! Menudo giro más descarado al doblar la esquina.",
+      "Me ha gustado un montón; ¡esto sí que despierta el campamento!",
+      "¡Me ha gustado! Por fin algo que no huele a polvo."
+    ],
+    normal: [
+      "Ha sido normal; ni un incendio ni una carcajada memorable.",
+      "Ha sido normal: entretiene a ratos, luego se queda dormido.",
+      "Té tibio: ha sido normal para lo que prometía el título."
+    ],
+    no_gustado: [
+      "No me ha gustado; ¡hasta el equipaje bostezó en el tercer acto!",
+      "No me ha gustado: demasiado previsible para mi gusto.",
+      "¡Puaj, no me ha gustado! Pedía un poco más de locura."
+    ]
+  },
+  sensible: {
+    gustado: [
+      "Me ha gustado; deja el corazón tibio mucho después de cerrarlo.",
+      "Qué humanidad tan bien escrita: me ha gustado de verdad.",
+      "Me ha gustado; hay escenas que cuesta soltar."
+    ],
+    normal: [
+      "Ha sido normal: amable por momentos, sin calar del todo.",
+      "Ha sido normal; acompaña sin romper ni enamorar.",
+      "Un paseo tranquilo: ha sido normal."
+    ],
+    no_gustado: [
+      "No me ha gustado; me ha dejado frío donde buscaba abrigo.",
+      "No me ha gustado: le faltó verdad a sus afectos.",
+      "Sinceramente, no me ha gustado."
+    ]
+  },
+  general: {
+    gustado: [
+      "Me ha gustado; buen viaje de ida y vuelta.",
+      "Me ha gustado; merece comentarse con jarra en mano.",
+      "Me ha gustado más de lo que esperaba al abrirlo."
+    ],
+    normal: [
+      "Ha sido normal; cumple el camino sin alardes.",
+      "Ha sido normal: ni memorable ni para olvidar.",
+      "Lectura correcta, ha sido normal."
+    ],
+    no_gustado: [
+      "No me ha gustado; se me ha hecho cuesta arriba.",
+      "No me ha gustado: esperaba más de este tomo.",
+      "Esta vez no me ha gustado."
+    ]
+  }
+};
+
+function construirOpinionesTabernaSeguidor(seg = {}) {
+  const base = FRASES_POR_ARQUETIPO[inferirArquetipoSeguidor(seg)] || FRASES_POR_ARQUETIPO.general;
+  const custom = seg.opinionesTaberna || {};
+
+  const completarPostura = (clave) => {
+    const propias = Array.isArray(custom[clave]) ? custom[clave].filter(Boolean) : [];
+    const respaldo = base[clave] || FRASES_POR_ARQUETIPO.general[clave];
+    const combinadas = [...propias, ...respaldo];
+    return combinadas.slice(0, 3);
+  };
+
+  return {
+    gustado: completarPostura("gustado"),
+    normal: completarPostura("normal"),
+    no_gustado: completarPostura("no_gustado")
+  };
+}
+
+
+
+export const BANCO_SEGUIDORES_NORMALIZADO = BANCO_SEGUIDORES.map((seg) => ({
   ...seg,
-  unico: "true"
+  unico: "true",
+  opinionesTaberna: construirOpinionesTabernaSeguidor(seg)
 }));
 
 function normalizarTexto(texto) {

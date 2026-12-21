@@ -1,5 +1,10 @@
 // js/vocesSeguidoresTaberna.js
-import { BANCO_SEGUIDORES } from "./objetosData.js";
+import { BANCO_SEGUIDORES, BANCO_SEGUIDORES_NORMALIZADO } from "./data/index.js";
+
+const BANCO_ACTIVO =
+  Array.isArray(BANCO_SEGUIDORES_NORMALIZADO) && BANCO_SEGUIDORES_NORMALIZADO.length > 0
+    ? BANCO_SEGUIDORES_NORMALIZADO
+    : BANCO_SEGUIDORES;
 
 const PLANTILLAS_POSTURA = {
   gustado: [
@@ -34,14 +39,21 @@ function deduplicarSeguidoresLocal(seguidores = []) {
 
   for (const raw of lista) {
     if (!raw || typeof raw !== "object") continue;
-    const fichaBanco = Array.isArray(BANCO_SEGUIDORES)
-      ? BANCO_SEGUIDORES.find(
+    const fichaBanco = Array.isArray(BANCO_ACTIVO)
+      ? BANCO_ACTIVO.find(
           (b) => (raw.id && b.id === raw.id) || normalizarClave(b) === normalizarClave(raw)
         )
       : null;
+
     const fusion = fichaBanco
-      ? { ...fichaBanco, ...raw, efectos: raw.efectos || fichaBanco.efectos }
+      ? {
+          ...fichaBanco,
+          ...raw,
+          efectos: raw.efectos || fichaBanco.efectos,
+          opinionesTaberna: raw.opinionesTaberna || fichaBanco.opinionesTaberna
+        }
       : raw;
+
     const clave = normalizarClave(fusion);
     if (!clave || mapa.has(clave)) continue;
     mapa.set(clave, fusion);
@@ -54,7 +66,7 @@ function puntuacionAleatoria4a7() {
   return Math.floor(Math.random() * 4) + 4; // 4, 5, 6 o 7
 }
 
-function elegirPosturaYPuntuacion() {
+function elegirPosturaYPuntuacion(seg) {
   const puntuacion = puntuacionAleatoria4a7();
   const claves = ["gustado", "normal", "no_gustado"];
   let postura = claves[Math.floor(Math.random() * claves.length)];
@@ -62,7 +74,10 @@ function elegirPosturaYPuntuacion() {
   if (puntuacion === 7 && postura === "no_gustado") postura = "normal";
   if (puntuacion === 4 && postura === "gustado") postura = "normal";
 
-  const opciones = PLANTILLAS_POSTURA[postura];
+  const frasesSeguidor = Array.isArray(seg?.opinionesTaberna?.[postura])
+    ? seg.opinionesTaberna[postura].filter(Boolean)
+    : [];
+  const opciones = frasesSeguidor.length > 0 ? frasesSeguidor : PLANTILLAS_POSTURA[postura];
   const veredicto = opciones[Math.floor(Math.random() * opciones.length)];
 
   return { postura, puntuacion, veredicto };
@@ -89,7 +104,7 @@ export function generarIntervencionesSeguidoresEnComentario(seguidoresUsuario = 
 
   return lista.map((seg) => {
     const nombre = seg?.nombre || seg?.titulo || "Compañero";
-    const { postura, puntuacion, veredicto } = elegirPosturaYPuntuacion();
+    const { postura, puntuacion, veredicto } = elegirPosturaYPuntuacion(seg);
     const { firma, guiño } = extraerMatizPersonaje(seg);
 
     return {

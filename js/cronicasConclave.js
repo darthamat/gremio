@@ -33,6 +33,35 @@ function normalizarSlug(texto = "x") {
     .replace(/[^a-z0-9_-]+/g, "_");
 }
 
+function normalizarRareza(rareza = "") {
+  return String(rareza)
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function esObjetoDignoDeCronica(objeto = {}) {
+  const rarezaNorm = normalizarRareza(objeto?.rareza || objeto?.rarity || "");
+  if (!rarezaNorm) return true;
+  return rarezaNorm !== "comun";
+}
+
+function normalizarFiltroTemporada(temporadaId) {
+  if (temporadaId === null || temporadaId === undefined) return null;
+  const valor = String(temporadaId).trim();
+  return valor === "" ? null : valor;
+}
+
+function escapeHtml(texto = "") {
+  return String(texto)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 async function consultarWorkerCronica(prompt, payloadExtra = {}) {
   try {
     const resp = await fetch(WORKER_CRONICAS_URL, {
@@ -64,9 +93,10 @@ export async function registrarCronicaLectura(
     usarIA = true
   }
 ) {
-  if (!temporadaId || !userId || !libroId) return null;
+  const tempNorm = normalizarFiltroTemporada(temporadaId);
+  if (!tempNorm || !userId || !libroId) return null;
 
-  const docId = `${normalizarSlug(temporadaId)}_${normalizarSlug(userId)}_libro_${normalizarSlug(libroId)}`;
+  const docId = `${normalizarSlug(tempNorm)}_${normalizarSlug(userId)}_libro_${normalizarSlug(libroId)}`;
   const ref = doc(db, "cronicasConclave", docId);
   const existente = await getDoc(ref);
   if (existente.exists()) return { id: docId, ...existente.data(), yaExistia: true };
@@ -74,13 +104,13 @@ export async function registrarCronicaLectura(
   const tramoTiempo = diasTranscurridos
     ? ` tras ${diasTranscurridos} ${diasTranscurridos === 1 ? "jornada" : "jornadas"} de travesía`
     : "";
-  const fallback = `${nombreAventurero} completó la exploración de «${tituloLibro}»${autorLibro ? ` (${autorLibro})` : ""}${tramoTiempo}.`;
+  const fallback = `En los anales del Gremio queda sellada la gesta de ${nombreAventurero}, quien conquistó «${tituloLibro}»${autorLibro ? ` (${autorLibro})` : ""}${tramoTiempo}.`;
 
   let cronicaTexto = fallback;
   if (usarIA) {
     const prompt = [
       "Actúa como el Archimaestro cronista del Gremio de Exploradores.",
-      "Redacta UNA nota breve de hito (1 a 2 frases, máximo 45 palabras) en español, sin spoilers.",
+      "Redacta UNA nota breve de hito (1 a 2 frases, máximo 45 palabras) en español, con tono épico y solemne, sin spoilers.",
       `Aventurero: ${nombreAventurero}`,
       `Libro: "${tituloLibro}"${autorLibro ? ` de ${autorLibro}` : ""}`,
       `Páginas: ${Number(paginas) || 0}`,
@@ -92,7 +122,7 @@ export async function registrarCronicaLectura(
   }
 
   const registro = {
-    temporadaId,
+    temporadaId: tempNorm,
     tipo: "lectura",
     userId,
     nombreAventurero,
@@ -124,24 +154,25 @@ export async function registrarCronicaHallazgo(
     usarIA = true
   }
 ) {
-  if (!temporadaId || !userId || !nombreHallazgo) return null;
+  const tempNorm = normalizarFiltroTemporada(temporadaId);
+  if (!tempNorm || !userId || !nombreHallazgo) return null;
 
   const claveFinal = normalizarSlug(clave || nombreHallazgo);
-  const docId = `${normalizarSlug(temporadaId)}_${normalizarSlug(userId)}_${tipo}_${claveFinal}`;
+  const docId = `${normalizarSlug(tempNorm)}_${normalizarSlug(userId)}_${tipo}_${claveFinal}`;
   const ref = doc(db, "cronicasConclave", docId);
   const existente = await getDoc(ref);
   if (existente.exists()) return { id: docId, ...existente.data(), yaExistia: true };
 
   const fallback =
     tipo === "objeto"
-      ? `${nombreAventurero} reclamó el artefacto «${nombreHallazgo}»${rareza ? ` (${rareza})` : ""}${tituloLibro ? ` en «${tituloLibro}»` : ""}.`
-      : `${nombreAventurero} ${esRelevo ? "dio el relevo a" : "sumó a su séquito a"} ${nombreHallazgo}${tituloLibro ? ` tras «${tituloLibro}»` : ""}.`;
+      ? `Bajo la mirada del Cónclave, ${nombreAventurero} arrancó de la bruma el artefacto ${rareza || "arcano"} «${nombreHallazgo}»${tituloLibro ? ` al culminar «${tituloLibro}»` : ""}.`
+      : `El destino selló un nuevo juramento: ${nombreAventurero} ${esRelevo ? "dio el relevo a" : "sumó a su estandarte a"} ${nombreHallazgo}${tituloLibro ? ` tras «${tituloLibro}»` : ""}.`;
 
   let cronicaTexto = fallback;
   if (usarIA) {
     const prompt = [
       "Actúa como el Archimaestro cronista del Gremio de Exploradores.",
-      "Redacta UNA nota breve de hito (1 a 2 frases, máximo 45 palabras) en español.",
+      "Redacta UNA nota breve de hito (1 a 2 frases, máximo 45 palabras) en español, con tono épico y de leyenda.",
       `Tipo: ${tipo === "objeto" ? "Objeto mágico obtenido" : "Seguidor unido"}`,
       `Aventurero: ${nombreAventurero}`,
       `Hallazgo: ${nombreHallazgo}`,
@@ -157,12 +188,13 @@ export async function registrarCronicaHallazgo(
   }
 
   const registro = {
-    temporadaId,
+    temporadaId: tempNorm,
     tipo,
     userId,
     nombreAventurero,
     tituloLibro: tituloLibro || null,
     nombreHallazgo,
+    rareza: rareza || null,
     cronicaTexto,
     fecha: new Date().toISOString()
   };
@@ -202,7 +234,11 @@ export async function registrarHitosRecompensa(
   });
   if (hitoLectura) hitosCreados.push(hitoLectura);
 
-  if (infoObjeto?.estado === "anadido" && infoObjeto.objeto) {
+  if (
+    infoObjeto?.estado === "anadido" &&
+    infoObjeto.objeto &&
+    esObjetoDignoDeCronica(infoObjeto.objeto)
+  ) {
     const nombreObj = infoObjeto.objeto.nombre || infoObjeto.objeto.titulo || "Artefacto Mágico";
     const hitoObj = await registrarCronicaHallazgo(db, {
       temporadaId,
@@ -244,14 +280,15 @@ export async function registrarCronicaEvento(
   db,
   { temporadaId, eventoId, titulo, cronicaTexto, userId = null, nombreAventurero = null }
 ) {
-  if (!temporadaId || !eventoId || !cronicaTexto) return null;
-  const docId = `evento_${normalizarSlug(temporadaId)}_${normalizarSlug(eventoId)}`;
+  const tempNorm = normalizarFiltroTemporada(temporadaId);
+  if (!tempNorm || !eventoId || !cronicaTexto) return null;
+  const docId = `evento_${normalizarSlug(tempNorm)}_${normalizarSlug(eventoId)}`;
   const ref = doc(db, "cronicasConclave", docId);
   const existente = await getDoc(ref);
   if (existente.exists()) return { id: docId, ...existente.data(), yaExistia: true };
 
   const registro = {
-    temporadaId,
+    temporadaId: tempNorm,
     tipo: "evento",
     userId,
     nombreAventurero,
@@ -264,6 +301,60 @@ export async function registrarCronicaEvento(
   return { id: docId, ...registro, yaExistia: false };
 }
 
+export async function asegurarCronicasInicialesTemporada1(db, temporadaId = "temporada_1") {
+  const tempNorm = normalizarFiltroTemporada(temporadaId) || "temporada_1";
+
+  const intro = await registrarCronicaEvento(db, {
+    temporadaId: tempNorm,
+    eventoId: "intro_temporada_1",
+    titulo: "Apertura de la Temporada 1 · Llamada del Gremio",
+    cronicaTexto:
+      "Se abren las puertas de la Temporada 1: nuevos aventureros y exploradores han cruzado el umbral del Gremio. Sus travesías, hallazgos y caídas comienzan hoy y quedarán grabados para siempre en las Crónicas del Cónclave."
+  });
+
+  const noticiaAutores = await registrarCronicaEvento(db, {
+    temporadaId: tempNorm,
+    eventoId: "noticia_autores_atrapados_t1",
+    titulo: "Despacho Urgente · Escritores atrapados en sus propias obras",
+    cronicaTexto:
+      "Noticias alarmantes sacuden los archivos: varios escritores han sido hallados atrapados dentro de los mundos que ellos mismos forjaron. El Cónclave pide voluntarios y lectores audaces para acudir en su rescate."
+  });
+
+  return [intro, noticiaAutores].filter(Boolean);
+}
+
+function renderArticuloCronica(c, { esDespacho = false } = {}) {
+  const fechaStr = c.fecha ? new Date(c.fecha).toLocaleDateString("es-ES") : "";
+  const configIcono = {
+    lectura: "📖",
+    objeto: "🎁",
+    seguidor: "🤝",
+    evento: "📣"
+  };
+  const icono = configIcono[c.tipo] || "📜";
+
+  let subtitulo = c.tituloEvento || "Suceso del Gremio";
+  if (c.tipo === "lectura") {
+    subtitulo = `${c.nombreAventurero || "Aventurero"} · «${c.tituloLibro || "Obra"}»${
+      c.diasTranscurridos ? ` · ${c.diasTranscurridos} d.` : ""
+    }`;
+  } else if (c.tipo === "objeto" || c.tipo === "seguidor") {
+    subtitulo = `${c.nombreAventurero || "Aventurero"} · ${c.nombreHallazgo || "Hallazgo"}`;
+  }
+
+  const claseExtra = esDespacho ? "cronica-destacada cronica-fijada" : "";
+
+  return `
+    <article class="cronica-item cronica-tipo-${escapeHtml(c.tipo || "lectura")} ${claseExtra}">
+      <div class="cronica-item-meta">
+        <strong>${icono} ${escapeHtml(subtitulo)}</strong>
+        <span>${escapeHtml(fechaStr)}</span>
+      </div>
+      <p>${escapeHtml(c.cronicaTexto || "")}</p>
+    </article>
+  `;
+}
+
 export async function renderizarCronicasConclave(
   db,
   contenedorId = "contenedor-cronicas-conclave",
@@ -274,10 +365,13 @@ export async function renderizarCronicasConclave(
 
   contenedor.innerHTML = `<p style="color:#a393b5; font-style:italic;">Desenrollando los pergaminos del Archimaestro...</p>`;
 
+  const tempFiltro = normalizarFiltroTemporada(temporadaId);
+  const tipoFiltro = tipoHito ? String(tipoHito).trim() : null;
+
   try {
     const filtros = [];
-    if (temporadaId) filtros.push(where("temporadaId", "==", temporadaId));
-    if (tipoHito) filtros.push(where("tipo", "==", tipoHito));
+    if (tempFiltro !== null) filtros.push(where("temporadaId", "==", tempFiltro));
+    if (tipoFiltro) filtros.push(where("tipo", "==", tipoFiltro));
 
     const q =
       filtros.length > 0
@@ -289,45 +383,35 @@ export async function renderizarCronicasConclave(
     snap.forEach((docSnap) => entradas.push({ id: docSnap.id, ...docSnap.data() }));
 
     entradas.sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
-    const visibles = entradas.slice(0, maxEntradas);
 
-    if (visibles.length === 0) {
+    // Despachos/eventos fijados arriba; el resto debajo respetando el cupo
+    const despachos = entradas.filter((e) => e.tipo === "evento");
+    const resto = entradas.filter((e) => e.tipo !== "evento").slice(0, maxEntradas);
+
+    if (despachos.length === 0 && resto.length === 0) {
       contenedor.innerHTML = `<p style="color:#a393b5; font-style:italic;">Aún no hay hitos registrados para este filtro.</p>`;
       return;
     }
 
-    const configIcono = {
-      lectura: "📖",
-      objeto: "🎁",
-      seguidor: "🤝",
-      evento: "⚡"
-    };
+    const htmlDespachos =
+      despachos.length > 0
+        ? `
+          <section class="cronicas-despachos-fijados" aria-label="Despachos y noticias del Cónclave">
+            ${despachos.map((d) => renderArticuloCronica(d, { esDespacho: true })).join("")}
+          </section>
+        `
+        : "";
 
-    contenedor.innerHTML = visibles
-      .map((c) => {
-        const fechaStr = c.fecha ? new Date(c.fecha).toLocaleDateString("es-ES") : "";
-        const icono = configIcono[c.tipo] || "📜";
+    const htmlResto =
+      resto.length > 0
+        ? `
+          <section class="cronicas-hitos-lista" aria-label="Hitos de aventureros">
+            ${resto.map((c) => renderArticuloCronica(c, { esDespacho: false })).join("")}
+          </section>
+        `
+        : "";
 
-        let subtitulo = c.tituloEvento || "Suceso del Gremio";
-        if (c.tipo === "lectura") {
-          subtitulo = `${c.nombreAventurero || "Aventurero"} · «${c.tituloLibro || "Obra"}»${
-            c.diasTranscurridos ? ` · ${c.diasTranscurridos} d.` : ""
-          }`;
-        } else if (c.tipo === "objeto" || c.tipo === "seguidor") {
-          subtitulo = `${c.nombreAventurero || "Aventurero"} · ${c.nombreHallazgo || "Hallazgo"}`;
-        }
-
-        return `
-          <article class="cronica-item cronica-tipo-${c.tipo || "lectura"}">
-            <div class="cronica-item-meta">
-              <strong>${icono} ${subtitulo}</strong>
-              <span>${fechaStr}</span>
-            </div>
-            <p>${c.cronicaTexto || ""}</p>
-          </article>
-        `;
-      })
-      .join("");
+    contenedor.innerHTML = `${htmlDespachos}${htmlResto}`;
   } catch (err) {
     console.error("Error al cargar Crónicas del Cónclave:", err);
     contenedor.innerHTML = `<p style="color:#ff6b6b;">No se pudieron consultar los pergaminos del Cónclave.</p>`;

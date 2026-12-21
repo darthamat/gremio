@@ -34,7 +34,7 @@ import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
 import { calcularEstadoAventurero } from "./sistemaEstados.js";
 import { comprobarBienvenidaTemporada } from "./temporadas.js";
-import { BANCO_SEGUIDORES, obtenerLimiteAcompanantesPorNivel } from "./objetosData.js";
+import { BANCO_SEGUIDORES, obtenerLimiteAcompanantesPorNivel } from "./data/index.js";
 
 
 

@@ -1,4 +1,4 @@
-import { BANCO_OBJETOS_MAGICOS, BANCO_SEGUIDORES } from "./objetosData.js";
+import { BANCO_OBJETOS_MAGICOS, BANCO_SEGUIDORES } from "./data/index.js";
 
 const WORKER_CALABOZO_URL = "https://dungeonmaster.darthamat.workers.dev";
 

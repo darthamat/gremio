@@ -205,7 +205,7 @@ export async function aplicarRecompensasFinalizacionLibro({
 
   if (!yaRecompensadoEsteLibro) {
     updates.xp = increment(xpFinal);
-    updates.prestigio = increment(prestigioFinal);
+   // updates.prestigio = increment(prestigioFinal);
     updates.prestigioTemporada = increment(prestigioFinal);
     updates.marcapaginas = increment(marcapaginasFinal);
     updates.paginasLeidas = increment(paginasNum);
@@ -223,7 +223,12 @@ export async function aplicarRecompensasFinalizacionLibro({
       let temporadaId = data.temporadaActiva || "";
       if (!temporadaId) {
         const cfgSnap = await getDoc(doc(db, "configuracion", "temporadaActual"));
-        temporadaId = cfgSnap.exists() ? cfgSnap.data()?.temporadaId || "temporada1" : "temporada1";
+        const cfgData = cfgSnap.exists() ? cfgSnap.data() : null;
+        temporadaId =
+          cfgData?.temporadaId ||
+          (Number.isFinite(Number(cfgData?.temporada))
+            ? `temporada_${Number(cfgData.temporada)}`
+            : "temporada_0");
       }
 
       hitosCreados = await registrarHitosRecompensa(db, {

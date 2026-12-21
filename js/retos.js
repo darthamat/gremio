@@ -16,7 +16,7 @@ import { registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
-import { obtenerLimiteAcompanantesPorPrestigio, obtenerLimiteAcompanantesPorNivel  } from "./objetosData.js";
+import { obtenerLimiteAcompanantesPorPrestigio, obtenerLimiteAcompanantesPorNivel  } from "./data/index.js";
 import {
   aplicarRecompensasFinalizacionLibro,
   normalizarClaveItem

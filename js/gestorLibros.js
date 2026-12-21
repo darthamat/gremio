@@ -254,10 +254,10 @@ export async function registrarLecturaLibre(usuarioUid, datosLibro = {}) {
       marcapaginasBase
     });
 
-    const updatesUsuario = {
-      prestigio: increment(recompensas.prestigio),
-      marcapaginas: increment(recompensas.marcapaginas)
-    };
+  const updatesUsuario = {
+  prestigioTemporada: increment(recompensas.prestigio),
+  marcapaginas: increment(recompensas.marcapaginas)
+};
     if (recompensas.xp > 0) {
       updatesUsuario.xp = increment(recompensas.xp);
     }
@@ -321,10 +321,10 @@ export async function completarRetoGremio(usuarioUid, datosReto = {}) {
       marcapaginasBase
     });
 
-    const actualizacionesUsuario = {
-      prestigio: increment(recompensas.prestigio),
-      marcapaginas: increment(recompensas.marcapaginas)
-    };
+ const actualizacionesUsuario = {
+  prestigioTemporada: increment(recompensas.prestigio),
+  marcapaginas: increment(recompensas.marcapaginas)
+};
     if (recompensas.xp > 0) {
       actualizacionesUsuario.xp = increment(recompensas.xp);
     }
@@ -476,9 +476,9 @@ export async function unirseAMisionSecundaria(userId, misionId) {
       marcapaginasBase: 0
     });
 
-    await updateDoc(userRef, {
-      prestigio: increment(recompensas.prestigio)
-    });
+await updateDoc(userRef, {
+  prestigioTemporada: increment(recompensas.prestigio)
+});
 
     return {
       exito: true,
@@ -528,13 +528,15 @@ export async function registrarLibroEnBibliotecaYAtlas(
       marcapaginasBase: 0
     });
 
-    if (
+if (
       otorgarRecompensasObjeto &&
       !yaRegistrado &&
       (recompensas.prestigio > 0 || recompensas.xp > 0 || recompensas.marcapaginas > 0)
     ) {
       const updatesExtra = {};
-      if (recompensas.prestigio > 0) updatesExtra.prestigio = increment(recompensas.prestigio);
+      if (recompensas.prestigio > 0) {
+        updatesExtra.prestigioTemporada = increment(recompensas.prestigio);
+      }
       if (recompensas.xp > 0) updatesExtra.xp = increment(recompensas.xp);
       if (recompensas.marcapaginas > 0) updatesExtra.marcapaginas = increment(recompensas.marcapaginas);
       await updateDoc(userRef, updatesExtra);
