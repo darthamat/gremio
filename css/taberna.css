@@ -188,7 +188,7 @@ body {
 .taberna-ecos-seguidores {
   margin-top: 10px;
   padding: 10px 12px;
-  background: rgba(20, 15, 12, 0.72);
+  background: rgba(172, 170, 169, 0.72);
   border-left: 3px solid #d69e2e;
   border-radius: 0 6px 6px 0;
 }
@@ -216,7 +216,7 @@ body {
   gap: 6px;
   align-items: center;
   font-size: 0.84rem;
-  color: #f6e05e;
+  color: #857311;
 }
 
 .voz-rol {

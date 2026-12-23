@@ -666,3 +666,89 @@ h2.header-gremio,
   background-color: #5a3818;
   box-shadow: 0 0 10px rgba(139, 90, 43, 0.5);
 }
+
+/* Contenedor padre de secundarias: siempre en bloque/columna completa */
+#contenedor-retos-secundarios {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  align-items: stretch;
+}
+
+.misiones-secundarias-actual,
+.archivo-secundarias-pasadas {
+  width: 100%;
+  min-width: 0;
+}
+
+.subtitulo-seccion-retos {
+  font-family: 'Cinzel', serif;
+  font-size: 1.15rem;
+  color: #ffd700;
+  margin: 0 0 14px 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(200, 162, 81, 0.3);
+}
+
+/* Grids de tarjetas (mes en curso y cada mes del archivo) */
+.grid-misiones-actual,
+.grid-misiones-pasadas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+/* Desplegable de meses anteriores */
+.archivo-secundarias-pasadas {
+  background: rgba(15, 15, 22, 0.65);
+  border: 1px solid rgba(200, 162, 81, 0.35);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.archivo-secundarias-pasadas > summary {
+  font-family: 'Cinzel', serif;
+  color: #ffd700;
+  font-size: 1.05rem;
+  list-style: pointer;
+}
+
+.barra-filtro-mes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 16px 0;
+  color: #e2d1b3;
+  font-size: 0.9rem;
+}
+
+.barra-filtro-mes select {
+  background: #14141e;
+  color: #ffd700;
+  border: 1px solid #c8a251;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-family: 'Inter', sans-serif;
+}
+
+.bloque-mes-pasado {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.bloque-mes-pasado:last-child {
+  margin-bottom: 0;
+}
+
+.cabecera-mes-pasado {
+  font-family: 'Cinzel', serif;
+  font-size: 1rem;
+  color: #e2d1b3;
+  margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(200, 162, 81, 0.28);
+}

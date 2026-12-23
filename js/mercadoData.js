@@ -19,7 +19,7 @@ function normalizarRareza(rareza) {
   return String(rareza || "Común")
     .trim()
     .normalize("NFD")
-    .replace(/[\\u0300-\\u036f]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 }
 

@@ -1,4 +1,3 @@
-// js/motorRecompensas.js
 import { doc, getDoc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 import {
@@ -12,6 +11,7 @@ import {
   registrarHitosRecompensa,
   calcularDiasTranscurridos
 } from "./cronicasConclave.js";
+import { evaluarIngresoEnMochila } from "./inventarioMochila.js";
 
 export function normalizarClaveItem(item = {}) {
   if (!item) return "";
@@ -77,6 +77,7 @@ export async function aplicarRecompensasFinalizacionLibro({
   esReto = false,
   encuentro = null,
   onCupoLlenoSeguidor = null,
+  onMochilaLlenaObjeto = null,
   fechaInicioLectura = null
 }) {
   const userRef = doc(db, "aventureros", userId);
@@ -90,7 +91,7 @@ export async function aplicarRecompensasFinalizacionLibro({
   const prestigioActual = Number(data.prestigio) || 0;
   const prestigioTemporadaActual = Number(data.prestigioTemporada) || 0;
   const nivelActual = Number(data.nivel) || 1;
- const prestigioParaSeguidor = prestigioActual + prestigioTemporadaActual;
+  const prestigioParaSeguidor = prestigioActual + prestigioTemporadaActual;
 
   const completadosPrevios = Array.isArray(data.librosRecompensadosIds)
     ? data.librosRecompensadosIds
@@ -105,16 +106,80 @@ export async function aplicarRecompensasFinalizacionLibro({
     const objCandidato = {
       ...encuentro.recompensaObjeto,
       nombre: encuentro.recompensaObjeto.nombre || encuentro.recompensaObjeto.titulo || "Objeto Mágico",
-      equipado: Boolean(encuentro.recompensaObjeto.equipado)
+      equipado: false
     };
     const claveObj = normalizarClaveItem(objCandidato);
     const yaExisteObj = mochila.some((m) => normalizarClaveItem(m) === claveObj);
 
-    if (!yaExisteObj) {
-      mochila.push(objCandidato);
-      infoObjeto = { estado: "anadido", objeto: objCandidato };
-    } else {
+    if (yaExisteObj) {
       infoObjeto = { estado: "duplicado", objeto: objCandidato };
+    } else {
+      const evaluacionMochila = evaluarIngresoEnMochila({ ...data, mochila }, objCandidato);
+
+      if (evaluacionMochila.ok) {
+        mochila = deduplicarMochila(evaluacionMochila.mochila);
+        infoObjeto = {
+          estado: "anadido",
+          objeto: objCandidato,
+          huecosOcupados: evaluacionMochila.huecosOcupados,
+          capacidad: evaluacionMochila.capacidad
+        };
+    } else if (typeof onMochilaLlenaObjeto === "function") {
+        const eleccion = await onMochilaLlenaObjeto({
+          candidato: objCandidato,
+          mochilaActual: mochila,
+          huecosOcupados: evaluacionMochila.huecosActuales,
+          capacidad: evaluacionMochila.capacidad
+        });
+
+        const indiceADescartar = Number(eleccion?.indiceADescartar);
+        const objetoADescartar =
+          Number.isInteger(indiceADescartar) &&
+          indiceADescartar >= 0 &&
+          indiceADescartar < mochila.length
+            ? mochila[indiceADescartar]
+            : null;
+
+        if (eleccion?.aceptarNuevo && objetoADescartar) {
+          const mochilaSinObjeto = mochila.filter((_, i) => i !== indiceADescartar);
+          const reevaluacion = evaluarIngresoEnMochila(
+            { ...data, mochila: mochilaSinObjeto },
+            objCandidato
+          );
+
+          if (reevaluacion.ok) {
+            mochila = deduplicarMochila(reevaluacion.mochila);
+            infoObjeto = {
+              estado: "reemplazado",
+              objeto: objCandidato,
+              objetoDescartado: objetoADescartar,
+              huecosOcupados: reevaluacion.huecosOcupados,
+              capacidad: reevaluacion.capacidad
+            };
+          } else {
+            infoObjeto = {
+              estado: "mochila_llena",
+              objeto: objCandidato,
+              huecosOcupados: reevaluacion.huecosActuales,
+              capacidad: reevaluacion.capacidad
+            };
+          }
+        } else {
+          infoObjeto = {
+            estado: "descartado_cupo",
+            objeto: objCandidato,
+            huecosOcupados: evaluacionMochila.huecosActuales,
+            capacidad: evaluacionMochila.capacidad
+          };
+        }
+      } else {
+        infoObjeto = {
+          estado: "mochila_llena",
+          objeto: objCandidato,
+          huecosOcupados: evaluacionMochila.huecosActuales,
+          capacidad: evaluacionMochila.capacidad
+        };
+      }
     }
   }
 
@@ -178,9 +243,19 @@ export async function aplicarRecompensasFinalizacionLibro({
     esReto
   });
 
-  const baseXp = paginasNum > 0 ? paginasNum + Math.floor(Math.random() * (paginasNum + 1)) : 25;
-  const basePrestigio = paginasNum > 0 ? paginasNum + Math.floor(Math.random() * (paginasNum + 1)) : 25;
-  const baseMarcapaginas = paginasNum > 0 ? Math.floor(Math.random() * paginasNum) + 1 : 5;
+ const paginasEfectivas = Math.min(paginasNum, 600);
+  const baseXp =
+    paginasEfectivas > 0
+      ? Math.round(paginasEfectivas * 0.65) + Math.floor(Math.random() * Math.max(1, Math.round(paginasEfectivas * 0.35)))
+      : 20;
+  const basePrestigio =
+    paginasEfectivas > 0
+      ? paginasEfectivas + Math.floor(Math.random() * (Math.floor(paginasEfectivas * 0.5) + 1))
+      : 25;
+  const baseMarcapaginas =
+    paginasEfectivas > 0
+      ? Math.max(1, Math.floor(Math.random() * Math.ceil(paginasEfectivas * 0.5)) + 1)
+      : 5;
 
   const xpFinal = yaRecompensadoEsteLibro
     ? 0
@@ -207,7 +282,6 @@ export async function aplicarRecompensasFinalizacionLibro({
 
   if (!yaRecompensadoEsteLibro) {
     updates.xp = increment(xpFinal);
-   // updates.prestigio = increment(prestigioFinal);
     updates.prestigioTemporada = increment(prestigioFinal);
     updates.marcapaginas = increment(marcapaginasFinal);
     updates.paginasLeidas = increment(paginasNum);

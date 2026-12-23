@@ -1,4 +1,3 @@
-// js/retos.js
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
   getFirestore,
@@ -16,13 +15,11 @@ import { registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
 import { mostrarModalEncuentro } from "./modalCombate.js";
 import { asegurarHiloTaberna } from "./taberna.js";
-import { obtenerLimiteAcompanantesPorPrestigio, obtenerLimiteAcompanantesPorNivel  } from "./data/index.js";
+import { obtenerLimiteAcompanantesPorNivel } from "./data/index.js";
 import {
   aplicarRecompensasFinalizacionLibro,
   normalizarClaveItem
 } from "./motorRecompensas.js";
-
-
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -41,6 +38,47 @@ function parsearFecha(valorFecha) {
   }
   const d = new Date(valorFecha);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+async function preguntarReemplazoMochilaReto({ candidato, mochilaActual, huecosOcupados, capacidad }) {
+  const nombreCandidato = candidato?.nombre || candidato?.titulo || "Nuevo Objeto";
+  if (!Array.isArray(mochilaActual) || mochilaActual.length === 0) {
+    return { aceptarNuevo: false };
+  }
+
+  const listado = mochilaActual
+    .map((item, idx) => {
+      const nombre = item?.nombre || item?.titulo || "Objeto";
+      const marcaEquipo = item?.equipado ? " [EQUIPADO - se desequipará]" : "";
+      return `${idx + 1}. ${nombre}${marcaEquipo}`;
+    })
+    .join("\n");
+
+  const respuesta = prompt(
+    `Tu mochila está llena (${huecosOcupados}/${capacidad} huecos).\n` +
+      `Has ganado "${nombreCandidato}".\n\n` +
+      `Escribe el número del objeto que quieres TIRAR para hacerle hueco (si está equipado, se desequipará), o pulsa Cancelar para dejarlo ir:\n\n` +
+      `${listado}`
+  );
+
+  if (!respuesta) return { aceptarNuevo: false };
+
+  const indice = parseInt(respuesta.trim(), 10) - 1;
+  if (Number.isNaN(indice) || indice < 0 || indice >= mochilaActual.length) {
+    alert("Selección no válida. El nuevo objeto no se ha guardado.");
+    return { aceptarNuevo: false };
+  }
+
+  const elegido = mochilaActual[indice];
+  const nombreElegido = elegido?.nombre || elegido?.titulo || "Objeto";
+  const avisoEquipo = elegido?.equipado ? " (se desequipará y perderá)" : "";
+  const confirmar = confirm(
+    `¿Seguro que quieres tirar "${nombreElegido}"${avisoEquipo} para recoger "${nombreCandidato}"?`
+  );
+
+  if (!confirmar) return { aceptarNuevo: false };
+
+  return { aceptarNuevo: true, indiceADescartar: indice };
 }
 
 async function preguntarReemplazoSeguidorReto({ candidato, acompanantesActivos, limite }) {
@@ -77,6 +115,13 @@ function construirTextoRecompensasMotor(resultadoMotor) {
     const nombreObj = resultadoMotor.infoObjeto.objeto?.nombre || resultadoMotor.infoObjeto.objeto?.titulo || "Objeto Mágico";
     if (resultadoMotor.infoObjeto.estado === "anadido") {
       msgBotin += `\n🎁 Objeto en la Mochila: **${nombreObj}**`;
+    } else if (resultadoMotor.infoObjeto.estado === "reemplazado") {
+      const tirado = resultadoMotor.infoObjeto.objetoDescartado?.nombre || resultadoMotor.infoObjeto.objetoDescartado?.titulo || "Objeto anterior";
+      msgBotin += `\n🔄 Objeto en la Mochila: **${nombreObj}** (descartaste "${tirado}")`;
+    } else if (resultadoMotor.infoObjeto.estado === "descartado_cupo") {
+      msgBotin += `\n🎒 Mochila llena: dejaste pasar **${nombreObj}**.`;
+    } else if (resultadoMotor.infoObjeto.estado === "mochila_llena") {
+      msgBotin += `\n⚠️ Mochila llena (${resultadoMotor.infoObjeto.huecosOcupados}/${resultadoMotor.infoObjeto.capacidad}): no cupo **${nombreObj}**.`;
     } else if (resultadoMotor.infoObjeto.estado === "duplicado") {
       msgBotin += `\n🎒 Ya poseías **${nombreObj}** en tu mochila.`;
     }
@@ -265,9 +310,6 @@ async function obtenerBiografiaAutor(nombreAutor) {
   }
 }
 
-// ------------------------------------------------------------------
-// 1. CARGA DE RETOS PRINCIPALES DEL GREMIO
-// ------------------------------------------------------------------
 async function cargarYRenderizarRetos() {
   try {
     const userRef = doc(db, "aventureros", usuarioSesionId);
@@ -396,7 +438,7 @@ async function cargarYRenderizarRetos() {
 
             <div class="meta-info">
               <span>📖 Tomo Asignado: <strong>${retoActual.libro || retoActual.titulo}</strong></span>
-              <span>🏆 Recompensa Estimada: <strong>~${Math.round(recompensaPuntos * 1.5)} XP / Prestigio</strong></span>
+              <span>🏆 Recompensa Estimada: <strong>~${Math.round(recompensaPuntos * 0.65)} XP / Prestigio</strong></span>
             </div>
 
             <div class="acciones-reto">
@@ -520,9 +562,161 @@ async function cargarYRenderizarRetos() {
   }
 }
 
-// ------------------------------------------------------------------
-// 2. MISIONES SECUNDARIAS GLOBALES
-// ------------------------------------------------------------------
+// async function cargarMisionesSecundariasGlobales() {
+//   const contenedor = document.getElementById("contenedor-retos-secundarios");
+//   if (!contenedor) return;
+
+//   contenedor.innerHTML = "";
+
+//   try {
+//     const q = query(collection(db, "misionesSecundarias"), where("activa", "==", true));
+//     const snapshot = await getDocs(q);
+
+//     if (snapshot.empty) {
+//       contenedor.innerHTML = `<p class="sin-datos">No hay misiones secundarias activas en el tablero de anuncios.</p>`;
+//       return;
+//     }
+
+//     snapshot.forEach((docSnap) => {
+//       const mision = docSnap.data();
+//       const idMision = docSnap.id;
+
+//       const usuariosAceptaron = mision.usuariosAceptaron || [];
+//       const usuariosCompletaron = mision.usuariosCompletaron || [];
+
+//       const aceptadaPorMi = usuariosAceptaron.includes(usuarioSesionId);
+//       const completadaPorMi = usuariosCompletaron.includes(usuarioSesionId);
+
+//       const card = document.createElement("div");
+//       card.className = "card-reto-pasado reto-secundario";
+//       card.innerHTML = `
+//         <div class="portada-miniatura">
+//           <img src="${mision.portadaUrl || DEFAULT_COVER_URL}"
+//                alt="${mision.titulo || "Misión Secundaria"}"
+//                onerror="this.onerror=null; this.src='${DEFAULT_COVER_URL}';">
+//           ${completadaPorMi ? `<div class="sello-completado mini">COMPLETADO</div>` : ""}
+//         </div>
+//         <div class="info-reto-pasado">
+//           <span class="badge-tipo">Misión Secundaria</span>
+//           <h3>${mision.titulo || "Misión Secundaria"}</h3>
+//           <span class="proponente-pasado">Autor: <strong>${mision.autor || "Desconocido"}</strong></span>
+//           <span class="proponente-pasado">Género: <strong>${mision.genero || "Fantasía"}</strong></span>
+//           <span class="proponente-pasado">Páginas: <strong>${mision.paginas || 0} pág.</strong></span>
+//           <span class="proponente-pasado"><small>Creada por: ${mision.creadorNombre || "Un Aventurero"}</small></span>
+
+//           <div class="acciones-reto-pasado" style="margin-top: 10px;">
+//             ${
+//               completadaPorMi
+//                 ? `
+//               <span class="sello-completado mini">✨ Lectura Finalizada</span>
+//             `
+//                 : `
+//               ${
+//                 !aceptadaPorMi
+//                   ? `
+//                 <button class="btn-magico btn-aceptar-secundaria" data-id="${idMision}">
+//                   🗡️ Unirme a la Misión
+//                 </button>
+//               `
+//                   : `
+//                 <button class="btn-magico exito btn-completar-secundaria" data-id="${idMision}">
+//                   ✨ Marcar como Leído
+//                 </button>
+//               `
+//               }
+//             `
+//             }
+//           </div>
+//         </div>
+//       `;
+
+//       contenedor.appendChild(card);
+//     });
+
+//     contenedor.querySelectorAll(".btn-aceptar-secundaria").forEach((btn) => {
+//       btn.onclick = (e) => aceptarMisionSecundaria(e.currentTarget.getAttribute("data-id"));
+//     });
+
+//     contenedor.querySelectorAll(".btn-completar-secundaria").forEach((btn) => {
+//       btn.onclick = (e) => completarMisionSecundaria(e.currentTarget.getAttribute("data-id"), e.currentTarget);
+//     });
+//   } catch (err) {
+//     console.error("Error al cargar misiones secundarias globales:", err);
+//   }
+// }
+
+function extraerFechaMision(mision = {}) {
+  const candidatos = [
+    mision.fechaCreacion,
+    mision.creadaEn,
+    mision.fecha,
+    mision.createdAt
+  ];
+
+  for (const raw of candidatos) {
+    const parsed = parsearFecha(raw);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+function obtenerClaveMes(fecha) {
+  const anio = fecha.getFullYear();
+  const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+  return `${anio}-${mes}`;
+}
+
+function formatearEtiquetaMes(claveMes) {
+  if (claveMes === "sin-fecha") return "Sin fecha registrada";
+  const [anioStr, mesStr] = claveMes.split("-");
+  const anio = Number(anioStr);
+  const mesIdx = Number(mesStr) - 1;
+  const meses = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+  ];
+  if (!Number.isFinite(anio) || mesIdx < 0 || mesIdx > 11) return claveMes;
+  return `${meses[mesIdx]} ${anio}`;
+}
+
+function crearTarjetaMisionSecundaria(idMision, mision, usuarioUid) {
+  const usuariosAceptaron = mision.usuariosAceptaron || [];
+  const usuariosCompletaron = mision.usuariosCompletaron || [];
+
+  const aceptadaPorMi = usuariosAceptaron.includes(usuarioUid);
+  const completadaPorMi = usuariosCompletaron.includes(usuarioUid);
+
+  const card = document.createElement("div");
+  card.className = "card-reto-pasado reto-secundario";
+  card.innerHTML = `
+    <div class="portada-miniatura">
+      <img src="${mision.portadaUrl || DEFAULT_COVER_URL}"
+           alt="${mision.titulo || "Mision Secundaria"}"
+           onerror="this.onerror=null; this.src='${DEFAULT_COVER_URL}';">
+      ${completadaPorMi ? `<div class="sello-completado mini">COMPLETADO</div>` : ""}
+    </div>
+    <div class="info-reto-pasado">
+      <span class="badge-tipo">Mision Secundaria</span>
+      <h3>${mision.titulo || "Mision Secundaria"}</h3>
+      <span class="proponente-pasado">Autor: <strong>${mision.autor || "Desconocido"}</strong></span>
+      <span class="proponente-pasado">Genero: <strong>${mision.genero || "Fantasia"}</strong></span>
+      <span class="proponente-pasado">Paginas: <strong>${mision.paginas || 0} pag.</strong></span>
+      <span class="proponente-pasado"><small>Creada por: ${mision.creadorNombre || "Un Aventurero"}</small></span>
+
+      <div class="acciones-reto-pasado" style="margin-top: 10px;">
+        ${
+          completadaPorMi
+            ? `<span class="sello-completado mini">Lectura Finalizada</span>`
+            : !aceptadaPorMi
+              ? `<button class="btn-magico btn-aceptar-secundaria" data-id="${idMision}">Unirme a la Mision</button>`
+              : `<button class="btn-magico exito btn-completar-secundaria" data-id="${idMision}">Marcar como Leido</button>`
+        }
+      </div>
+    </div>
+  `;
+  return card;
+}
+
 async function cargarMisionesSecundariasGlobales() {
   const contenedor = document.getElementById("contenedor-retos-secundarios");
   if (!contenedor) return;
@@ -538,72 +732,147 @@ async function cargarMisionesSecundariasGlobales() {
       return;
     }
 
+    const ahora = new Date();
+    const claveMesActual = obtenerClaveMes(ahora);
+
+    const misionesMesActual = [];
+    const gruposPasados = new Map();
+
+    const docsOrdenados = [];
     snapshot.forEach((docSnap) => {
       const mision = docSnap.data();
-      const idMision = docSnap.id;
+      const fecha = extraerFechaMision(mision);
+      docsOrdenados.push({
+        id: docSnap.id,
+        data: mision,
+        fecha,
+        claveMes: fecha ? obtenerClaveMes(fecha) : "sin-fecha"
+      });
+    });
 
-      const usuariosAceptaron = mision.usuariosAceptaron || [];
-      const usuariosCompletaron = mision.usuariosCompletaron || [];
+    docsOrdenados.sort((a, b) => {
+      const tA = a.fecha ? a.fecha.getTime() : 0;
+      const tB = b.fecha ? b.fecha.getTime() : 0;
+      return tB - tA;
+    });
 
-      const aceptadaPorMi = usuariosAceptaron.includes(usuarioSesionId);
-      const completadaPorMi = usuariosCompletaron.includes(usuarioSesionId);
+    for (const item of docsOrdenados) {
+      if (item.claveMes === claveMesActual) {
+        misionesMesActual.push(item);
+      } else {
+        if (!gruposPasados.has(item.claveMes)) {
+          gruposPasados.set(item.claveMes, []);
+        }
+        gruposPasados.get(item.claveMes).push(item);
+      }
+    }
 
-      const card = document.createElement("div");
-      card.className = "card-reto-pasado reto-secundario";
-      card.innerHTML = `
-        <div class="portada-miniatura">
-          <img src="${mision.portadaUrl || DEFAULT_COVER_URL}"
-               alt="${mision.titulo || "Misión Secundaria"}"
-               onerror="this.onerror=null; this.src='${DEFAULT_COVER_URL}';">
-          ${completadaPorMi ? `<div class="sello-completado mini">COMPLETADO</div>` : ""}
+    // 1. Bloque principal: solo el mes en curso a la vista
+    const seccionActual = document.createElement("div");
+    seccionActual.className = "misiones-secundarias-actual";
+    seccionActual.innerHTML = `
+      <h3 class="subtitulo-seccion-retos">Mes en curso (${formatearEtiquetaMes(claveMesActual)}) · ${misionesMesActual.length}</h3>
+      <div class="grid-misiones-actual" id="grid-secundarias-actual"></div>
+    `;
+
+    const gridActual = seccionActual.querySelector("#grid-secundarias-actual");
+    if (misionesMesActual.length === 0) {
+      gridActual.innerHTML = `<p class="sin-datos">No hay misiones secundarias publicadas este mes.</p>`;
+    } else {
+      for (const item of misionesMesActual) {
+        gridActual.appendChild(crearTarjetaMisionSecundaria(item.id, item.data, usuarioSesionId));
+      }
+    }
+    contenedor.appendChild(seccionActual);
+
+    // 2. Archivo de meses anteriores: colapsado y filtrable por mes
+    const clavesPasadas = Array.from(gruposPasados.keys()).sort((a, b) => {
+      if (a === "sin-fecha") return 1;
+      if (b === "sin-fecha") return -1;
+      return b.localeCompare(a);
+    });
+
+    if (clavesPasadas.length > 0) {
+      const totalPasadas = clavesPasadas.reduce(
+        (acc, clave) => acc + gruposPasados.get(clave).length,
+        0
+      );
+
+      const detallesArchivo = document.createElement("details");
+      detallesArchivo.className = "archivo-secundarias-pasadas";
+      detallesArchivo.style.marginTop = "18px";
+
+      const opcionesMes = clavesPasadas
+        .map((clave) => {
+          const cantidad = gruposPasados.get(clave).length;
+          return `<option value="${clave}">${formatearEtiquetaMes(clave)} (${cantidad})</option>`;
+        })
+        .join("");
+
+      detallesArchivo.innerHTML = `
+        <summary style="cursor:pointer; font-weight:600;">
+          Misiones de meses anteriores (${totalPasadas})
+        </summary>
+        <div class="barra-filtro-mes" style="margin:12px 0; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label for="filtro-mes-secundarias">Filtrar por mes:</label>
+          <select id="filtro-mes-secundarias">
+            <option value="todos">Todos los meses anteriores</option>
+            ${opcionesMes}
+          </select>
         </div>
-        <div class="info-reto-pasado">
-          <span class="badge-tipo">Misión Secundaria</span>
-          <h3>${mision.titulo || "Misión Secundaria"}</h3>
-          <span class="proponente-pasado">Autor: <strong>${mision.autor || "Desconocido"}</strong></span>
-          <span class="proponente-pasado">Género: <strong>${mision.genero || "Fantasía"}</strong></span>
-          <span class="proponente-pasado">Páginas: <strong>${mision.paginas || 0} pág.</strong></span>
-          <span class="proponente-pasado"><small>Creada por: ${mision.creadorNombre || "Un Aventurero"}</small></span>
-
-          <div class="acciones-reto-pasado" style="margin-top: 10px;">
-            ${
-              completadaPorMi
-                ? `
-              <span class="sello-completado mini">✨ Lectura Finalizada</span>
-            `
-                : `
-              ${
-                !aceptadaPorMi
-                  ? `
-                <button class="btn-magico btn-aceptar-secundaria" data-id="${idMision}">
-                  🗡️ Unirme a la Misión
-                </button>
-              `
-                  : `
-                <button class="btn-magico exito btn-completar-secundaria" data-id="${idMision}">
-                  ✨ Marcar como Leído
-                </button>
-              `
-              }
-            `
-            }
-          </div>
-        </div>
+        <div class="grid-misiones-pasadas" id="grid-secundarias-pasadas"></div>
       `;
 
-      contenedor.appendChild(card);
-    });
+      const selectMes = detallesArchivo.querySelector("#filtro-mes-secundarias");
+      const gridPasadas = detallesArchivo.querySelector("#grid-secundarias-pasadas");
 
-    contenedor.querySelectorAll(".btn-aceptar-secundaria").forEach((btn) => {
-      btn.onclick = (e) => aceptarMisionSecundaria(e.currentTarget.getAttribute("data-id"));
-    });
+      const pintarPasadas = (filtro) => {
+        gridPasadas.innerHTML = "";
+        const clavesAmostrar = filtro === "todos" ? clavesPasadas : [filtro];
 
-    contenedor.querySelectorAll(".btn-completar-secundaria").forEach((btn) => {
-      btn.onclick = (e) => completarMisionSecundaria(e.currentTarget.getAttribute("data-id"), e.currentTarget);
-    });
+        for (const clave of clavesAmostrar) {
+          const lista = gruposPasados.get(clave) || [];
+          if (lista.length === 0) continue;
+
+          const cabecera = document.createElement("h4");
+          cabecera.className = "cabecera-mes-pasado";
+          cabecera.textContent = `${formatearEtiquetaMes(clave)} (${lista.length})`;
+          gridPasadas.appendChild(cabecera);
+
+          for (const item of lista) {
+            gridPasadas.appendChild(crearTarjetaMisionSecundaria(item.id, item.data, usuarioSesionId));
+          }
+        }
+
+        enlazarAccionesSecundarias(gridPasadas);
+      };
+
+      selectMes.addEventListener("change", (e) => pintarPasadas(e.target.value));
+      pintarPasadas("todos");
+      contenedor.appendChild(detallesArchivo);
+    }
+
+    enlazarAccionesSecundarias(gridActual);
   } catch (err) {
     console.error("Error al cargar misiones secundarias globales:", err);
   }
+}
+
+function enlazarAccionesSecundarias(scope) {
+  if (!scope) return;
+
+  scope.querySelectorAll(".btn-aceptar-secundaria").forEach((btn) => {
+    if (btn.dataset.bound === "true") return;
+    btn.dataset.bound = "true";
+    btn.onclick = (e) => aceptarMisionSecundaria(e.currentTarget.getAttribute("data-id"));
+  });
+
+  scope.querySelectorAll(".btn-completar-secundaria").forEach((btn) => {
+    if (btn.dataset.bound === "true") return;
+    btn.dataset.bound = "true";
+    btn.onclick = (e) =>
+      completarMisionSecundaria(e.currentTarget.getAttribute("data-id"), e.currentTarget);
+  });
 }
 
 async function aceptarMisionSecundaria(misionId) {
@@ -652,7 +921,6 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
 
     const userRef = doc(db, "aventureros", usuarioSesionId);
     const userSnap = await getDoc(userRef);
-    //const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
     const nivelActual = userSnap.exists() ? Number(userSnap.data()?.nivel) || 1 : 1;
 
     const idUnicoLibro = generarIdUnicoLibro(data.titulo, misionId);
@@ -667,11 +935,11 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
       generos: data.generos,
       esReto: false,
       encuentro,
+      onMochilaLlenaObjeto: preguntarReemplazoMochilaReto,
       onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
         preguntarReemplazoSeguidorReto({
           candidato,
           acompanantesActivos,
-          // limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual)
           limite: limite ?? obtenerLimiteAcompanantesPorNivel(nivelActual)
         })
     });
@@ -686,10 +954,10 @@ async function completarMisionSecundaria(misionId, elementoBoton) {
       fechaTerminado: new Date().toISOString()
     };
 
-await registrarLibroEnBibliotecaYAtlas(usuarioSesionId, datosLibro, {
-  otorgarRecompensasObjeto: false,
-  sumarContadoresLectura: false
-});
+    await registrarLibroEnBibliotecaYAtlas(usuarioSesionId, datosLibro, {
+      otorgarRecompensasObjeto: false,
+      sumarContadoresLectura: false
+    });
 
     const detallesExtra = construirTextoRecompensasMotor(resultadoMotor);
 
@@ -716,9 +984,6 @@ await registrarLibroEnBibliotecaYAtlas(usuarioSesionId, datosLibro, {
   }
 }
 
-// ------------------------------------------------------------------
-// 3. MÉTODOS DE SOPORTE DE RETOS DEL GREMIO
-// ------------------------------------------------------------------
 async function aceptarReto(retoId) {
   try {
     const userRef = doc(db, "aventureros", usuarioSesionId);
@@ -775,7 +1040,6 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
 
     const userRef = doc(db, "aventureros", usuarioSesionId);
     const userSnap = await getDoc(userRef);
-    //const prestigioActual = userSnap.exists() ? Number(userSnap.data()?.prestigio) || 0 : 0;
     const nivelActual = userSnap.exists() ? Number(userSnap.data()?.nivel) || 1 : 1;
 
     const resultadoMotor = await aplicarRecompensasFinalizacionLibro({
@@ -788,12 +1052,12 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
       generos: datosReto.generos,
       esReto: true,
       encuentro,
+      onMochilaLlenaObjeto: preguntarReemplazoMochilaReto,
       onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
         preguntarReemplazoSeguidorReto({
           candidato,
           acompanantesActivos,
-         // limite: limite ?? obtenerLimiteAcompanantesPorPrestigio(prestigioActual) // anterior limite por prestigio
-         limite: limite ?? obtenerLimiteAcompanantesPorNivel(nivelActual)
+          limite: limite ?? obtenerLimiteAcompanantesPorNivel(nivelActual)
         })
     });
 

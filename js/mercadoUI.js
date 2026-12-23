@@ -1,6 +1,7 @@
 // Interfaz modular para el Mercado de Jugadores y Tendero Virtual sin engordar perfil.js.
 
 import { calcularPrecioMercado, calcularPrecioTendero } from "./mercadoData.js";
+import { calcularHuecosOcupados, obtenerCapacidadMochila } from "./inventarioMochila.js";
 import {
   listarObjetosMercado,
   publicarObjetoEnMercado,
@@ -17,6 +18,14 @@ function escaparHtml(texto) {
     .replaceAll('"', "&quot;");
 }
 
+function normalizarRarezaFiltro(rareza) {
+  return String(rareza || "Común")
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 /**
  * Renderiza el módulo completo del mercado dentro de un contenedor DOM.
  * @param {Object} params
@@ -31,10 +40,20 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
   let filtroRareza = "todas";
   let mensajeEstado = null; // { tipo: "ok" | "error", texto: string }
 
+  async function refrescarPerfilConFallback(fallbackMutacion) {
+    if (typeof onActualizacionPerfil === "function") {
+      await onActualizacionPerfil();
+    } else if (typeof fallbackMutacion === "function") {
+      fallbackMutacion();
+    }
+  }
+
   async function pintar() {
     const uid = usuario?.uid || null;
     const mochila = Array.isArray(usuario?.mochila) ? usuario.mochila : [];
     const saldo = Number(usuario?.marcapaginas ?? usuario?.monedas ?? 0);
+    const huecosOcupados = calcularHuecosOcupados(mochila);
+    const capacidadMochila = obtenerCapacidadMochila(usuario || {});
 
     let listados = [];
     let errorCarga = null;
@@ -45,9 +64,10 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
       errorCarga = err?.message || "No se pudo cargar el escaparate.";
     }
 
+    const filtroNorm = normalizarRarezaFiltro(filtroRareza);
     const listadosFiltrados = listados.filter((item) => {
       if (filtroRareza === "todas") return true;
-      return (item.objeto?.rareza || "Común") === filtroRareza;
+      return normalizarRarezaFiltro(item.objeto?.rareza) === filtroNorm;
     });
 
     const objetosVendibles = mochila
@@ -61,8 +81,13 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
             <h3 style="margin:0;font-size:1.15rem;">⚖️ Mercado del Gremio & Tendero Virtual</h3>
             <p style="margin:4px 0 0;font-size:0.9rem;opacity:0.85;">Compra equipo de otros aventureros o vende tus sobras por Marcapáginas.</p>
           </div>
-          <div style="font-weight:bold;padding:6px 12px;border-radius:8px;background:rgba(255,215,0,0.12);border:1px solid rgba(255,215,0,0.35);">
-            🔖 Marcapáginas: <span id="mercadoSaldoValor">${saldo}</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <div style="font-weight:600;padding:6px 12px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);">
+              🎒 Mochila: <span id="mercadoMochilaValor">${huecosOcupados}/${capacidadMochila}</span>
+            </div>
+            <div style="font-weight:bold;padding:6px 12px;border-radius:8px;background:rgba(255,215,0,0.12);border:1px solid rgba(255,215,0,0.35);">
+              🔖 Marcapáginas: <span id="mercadoSaldoValor">${saldo}</span>
+            </div>
           </div>
         </header>
 
@@ -115,14 +140,15 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
         btn.disabled = true;
         try {
           const res = await comprarObjetoEnMercado({ compradorUid: uid, listadoId });
-          usuario.marcapaginas = res.nuevoSaldo;
-          usuario.monedas = res.nuevoSaldo;
-          usuario.mochila = [...(usuario.mochila || []), res.objetoComprado];
           mensajeEstado = {
             tipo: "ok",
             texto: `Has comprado "${res.objetoComprado.nombre}" por ${res.precioPagado} Marcapáginas. Ya está en tu mochila.`
           };
-          if (typeof onActualizacionPerfil === "function") await onActualizacionPerfil();
+          await refrescarPerfilConFallback(() => {
+            usuario.marcapaginas = res.nuevoSaldo;
+            usuario.monedas = res.nuevoSaldo;
+            usuario.mochila = [...(usuario.mochila || []), res.objetoComprado];
+          });
         } catch (err) {
           mensajeEstado = { tipo: "error", texto: err?.message || "No se pudo completar la compra." };
         }
@@ -136,12 +162,13 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
         btn.disabled = true;
         try {
           const res = await retirarObjetoDeMercado({ uid, listadoId });
-          usuario.mochila = [...(usuario.mochila || []), res.objetoDevuelto];
           mensajeEstado = {
             tipo: "ok",
             texto: `"${res.objetoDevuelto.nombre}" ha vuelto a tu mochila.`
           };
-          if (typeof onActualizacionPerfil === "function") await onActualizacionPerfil();
+          await refrescarPerfilConFallback(() => {
+            usuario.mochila = [...(usuario.mochila || []), res.objetoDevuelto];
+          });
         } catch (err) {
           mensajeEstado = { tipo: "error", texto: err?.message || "No se pudo retirar el objeto." };
         }
@@ -162,12 +189,13 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
             indiceMochila: idx,
             precioPersonalizado: precioCustom
           });
-          usuario.mochila = (usuario.mochila || []).filter((_, i) => i !== idx);
           mensajeEstado = {
             tipo: "ok",
             texto: `"${res.objeto.nombre}" publicado en el escaparate por ${res.precio} Marcapáginas.`
           };
-          if (typeof onActualizacionPerfil === "function") await onActualizacionPerfil();
+          await refrescarPerfilConFallback(() => {
+            usuario.mochila = (usuario.mochila || []).filter((_, i) => i !== idx);
+          });
         } catch (err) {
           mensajeEstado = { tipo: "error", texto: err?.message || "No se pudo publicar el objeto." };
         }
@@ -181,14 +209,15 @@ export async function renderizarMercado({ container, usuario, onActualizacionPer
         btn.disabled = true;
         try {
           const res = await venderObjetoAlTendero({ uid, indiceMochila: idx });
-          usuario.mochila = (usuario.mochila || []).filter((_, i) => i !== idx);
-          usuario.marcapaginas = res.nuevoSaldo;
-          usuario.monedas = res.nuevoSaldo;
           mensajeEstado = {
             tipo: "ok",
             texto: `Vendiste "${res.objetoVendidos.nombre}" al tendero por ${res.ganancia} Marcapáginas.`
           };
-          if (typeof onActualizacionPerfil === "function") await onActualizacionPerfil();
+          await refrescarPerfilConFallback(() => {
+            usuario.mochila = (usuario.mochila || []).filter((_, i) => i !== idx);
+            usuario.marcapaginas = res.nuevoSaldo;
+            usuario.monedas = res.nuevoSaldo;
+          });
         } catch (err) {
           mensajeEstado = { tipo: "error", texto: err?.message || "No se pudo vender al tendero." };
         }

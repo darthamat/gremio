@@ -1,4 +1,3 @@
-// js/perfil.js
 import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
   getFirestore,
@@ -17,7 +16,6 @@ import {
 import { app } from "./firebase-config.js";
 import { renderizarEstadisticasAcordeon } from "./perfilEstadisticas.js";
 import { actualizarBarraNivelUI } from "./controlNivel.js";
-//import { BANCO_SEGUIDORES, obtenerLimiteAcompanantesPorPrestigio } from "./objetosData.js";
 import { generarResumenEvolucion } from "./sintetizadorPerfil.js";
 import {
   aplicarRecompensasFinalizacionLibro,
@@ -35,8 +33,6 @@ import { asegurarHiloTaberna } from "./taberna.js";
 import { calcularEstadoAventurero } from "./sistemaEstados.js";
 import { comprobarBienvenidaTemporada } from "./temporadas.js";
 import { BANCO_SEGUIDORES, obtenerLimiteAcompanantesPorNivel } from "./data/index.js";
-
-
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -216,6 +212,47 @@ function calcularBonosStatsActivos(mochilaEquipada = [], seguidores = []) {
   return bonosStats;
 }
 
+async function preguntarReemplazoMochila({ candidato, mochilaActual, huecosOcupados, capacidad }) {
+  const nombreCandidato = obtenerNombreItem(candidato, "Nuevo Objeto");
+  if (!Array.isArray(mochilaActual) || mochilaActual.length === 0) {
+    return { aceptarNuevo: false };
+  }
+
+  const listado = mochilaActual
+    .map((item, idx) => {
+      const nombre = obtenerNombreItem(item, "Objeto");
+      const marcaEquipo = item?.equipado ? " [EQUIPADO - se desequipará]" : "";
+      return `${idx + 1}. ${nombre}${marcaEquipo}`;
+    })
+    .join("\n");
+
+  const respuesta = prompt(
+    `Tu mochila está llena (${huecosOcupados}/${capacidad} huecos).\n` +
+      `Has ganado "${nombreCandidato}".\n\n` +
+      `Escribe el número del objeto que quieres TIRAR para hacerle hueco (si está equipado, se desequipará), o pulsa Cancelar para dejarlo ir:\n\n` +
+      `${listado}`
+  );
+
+  if (!respuesta) return { aceptarNuevo: false };
+
+  const indice = parseInt(respuesta.trim(), 10) - 1;
+  if (Number.isNaN(indice) || indice < 0 || indice >= mochilaActual.length) {
+    alert("Selección no válida. El nuevo objeto no se ha guardado.");
+    return { aceptarNuevo: false };
+  }
+
+  const elegido = mochilaActual[indice];
+  const nombreElegido = obtenerNombreItem(elegido, "Objeto");
+  const avisoEquipo = elegido?.equipado ? " (se desequipará y perderá)" : "";
+  const confirmar = confirm(
+    `¿Seguro que quieres tirar "${nombreElegido}"${avisoEquipo} para recoger "${nombreCandidato}"?`
+  );
+
+  if (!confirmar) return { aceptarNuevo: false };
+
+  return { aceptarNuevo: true, indiceADescartar: indice };
+}
+
 async function preguntarReemplazoSeguidor({ candidato, acompanantesActivos, limite }) {
   const nombreCandidato = obtenerNombreItem(candidato, "Nuevo Compañero");
   const opcionesTexto = acompanantesActivos
@@ -275,7 +312,7 @@ async function cargarDatosAventurero(docRef) {
   const elNombre = document.getElementById("char-name");
   if (elNombre) elNombre.textContent = data.nombre || "Aventurero";
 
-const elPrestigio =
+  const elPrestigio =
     document.getElementById("char-prestige") ||
     document.getElementById("char-prestigio") ||
     document.getElementById("contador-prestigio");
@@ -288,13 +325,6 @@ const elPrestigio =
   if (elPrestigioTemporada) {
     elPrestigioTemporada.textContent = data.prestigioTemporada || 0;
   }
-
-
-
-
-
-
-
 
   actualizarBarraNivelUI(data.xp || 0);
 
@@ -559,6 +589,13 @@ function formatearResumenMotor(resultadoMotor, userData, paginas, esGrupal) {
       const efectoTexto = resultadoMotor.infoObjeto.objeto.efecto || resultadoMotor.infoObjeto.objeto.descripcion || "";
       const detalle = rarezaTexto || efectoTexto ? ` (${[rarezaTexto, efectoTexto].filter(Boolean).join(": ")})` : "";
       mensajeObjeto = `\n🎁 ¡Objeto obtenido! "${nombreObj}"${detalle}`;
+    } else if (resultadoMotor.infoObjeto.estado === "reemplazado") {
+      const tirado = obtenerNombreItem(resultadoMotor.infoObjeto.objetoDescartado, "Objeto anterior");
+      mensajeObjeto = `\n🔄 ¡Objeto obtenido! "${nombreObj}" (descartaste "${tirado}" para hacer hueco).`;
+    } else if (resultadoMotor.infoObjeto.estado === "descartado_cupo") {
+      mensajeObjeto = `\n🎒 Mochila llena: dejaste pasar "${nombreObj}".`;
+    } else if (resultadoMotor.infoObjeto.estado === "mochila_llena") {
+      mensajeObjeto = `\n⚠️ Mochila llena (${resultadoMotor.infoObjeto.huecosOcupados}/${resultadoMotor.infoObjeto.capacidad}): no cupo "${nombreObj}".`;
     } else if (resultadoMotor.infoObjeto.estado === "duplicado") {
       mensajeObjeto = `\n🎒 Ya poseías "${nombreObj}" en tu mochila.`;
     }
@@ -674,12 +711,13 @@ async function resolverFinalizacionLectura({
     generos: generosArr,
     esReto: false,
     encuentro: encuentroNormalizado,
-  onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
-  preguntarReemplazoSeguidor({
-    candidato,
-    acompanantesActivos,
-    limite: limite ?? obtenerLimiteAcompanantesPorNivel(userData.nivel || 1)
-  })
+    onMochilaLlenaObjeto: preguntarReemplazoMochila,
+    onCupoLlenoSeguidor: ({ candidato, acompanantesActivos, limite }) =>
+      preguntarReemplazoSeguidor({
+        candidato,
+        acompanantesActivos,
+        limite: limite ?? obtenerLimiteAcompanantesPorNivel(userData.nivel || 1)
+      })
   });
 
   if (esGrupal && userData.clanId && !resultadoMotor.yaRecompensadoEsteLibro) {
@@ -699,9 +737,9 @@ async function resolverFinalizacionLectura({
   };
 
   await registrarLibroEnBibliotecaYAtlas(userId, datosLibroParaAtlas, {
-  otorgarRecompensasObjeto: false,
-  sumarContadoresLectura: false
-});
+    otorgarRecompensasObjeto: false,
+    sumarContadoresLectura: false
+  });
   await asegurarHiloTaberna(userId, datosLibroParaAtlas, seccionTaberna);
 
   return formatearResumenMotor(resultadoMotor, userData, paginas, esGrupal);

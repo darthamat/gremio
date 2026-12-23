@@ -12,6 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 import { calcularPrecioMercado, calcularPrecioTendero } from "./mercadoData.js";
+import { evaluarIngresoEnMochila } from "./inventarioMochila.js";
 
 export const COLECCION_MERCADO = "mercado_objetos";
 export const COLECCION_PERFILES = "aventureros";
@@ -50,7 +51,6 @@ function clonarObjetoLimpio(item) {
  * Lista todos los objetos disponibles actualmente en el escaparate del mercado.
  */
 export async function listarObjetosMercado() {
-
   const q = query(
     collection(db, COLECCION_MERCADO),
     where("estado", "==", "disponible")
@@ -183,10 +183,16 @@ export async function retirarObjetoDeMercado({ uid, listadoId }) {
     }
 
     const perfilData = perfilSnap.data();
-    const mochila = Array.isArray(perfilData.mochila) ? [...perfilData.mochila] : [];
-    mochila.push(clonarObjetoLimpio(listadoData.objeto));
+    const objetoDevuelto = clonarObjetoLimpio(listadoData.objeto);
+    const evaluacion = evaluarIngresoEnMochila(perfilData, objetoDevuelto);
 
-    transaction.update(perfilRef, { mochila });
+    if (!evaluacion.ok) {
+      throw new Error(
+        `Tu mochila está llena (${evaluacion.huecosActuales}/${evaluacion.capacidad} huecos). Libera espacio antes de retirar el objeto.`
+      );
+    }
+
+    transaction.update(perfilRef, { mochila: evaluacion.mochila });
     transaction.delete(listadoRef);
 
     return { objetoDevuelto: listadoData.objeto };
@@ -237,13 +243,15 @@ export async function comprarObjetoEnMercado({ compradorUid, listadoId }) {
     const vendedorRef = doc(db, COLECCION_PERFILES, listadoData.vendedorId);
     const vendedorSnap = await transaction.get(vendedorRef);
 
-    const mochilaComprador = Array.isArray(compradorData.mochila)
-      ? [...compradorData.mochila]
-      : [];
-    mochilaComprador.push(clonarObjetoLimpio(listadoData.objeto));
+    const evaluacion = evaluarIngresoEnMochila(compradorData, listadoData.objeto);
+    if (!evaluacion.ok) {
+      throw new Error(
+        `Tu mochila está llena (${evaluacion.huecosActuales}/${evaluacion.capacidad} huecos). Vende o guarda algo antes de comprar.`
+      );
+    }
 
     transaction.update(compradorRef, {
-      mochila: mochilaComprador,
+      mochila: evaluacion.mochila,
       [campoSaldoComprador]: saldoComprador - precio
     });
 
