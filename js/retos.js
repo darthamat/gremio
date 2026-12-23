@@ -8,8 +8,12 @@ import {
   updateDoc,
   arrayUnion,
   query,
-  where
+  where,
+  addDoc,
+  serverTimestamp,
+  writeBatch
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
 import { app } from "./firebase-config.js";
 import { registrarLibroEnBibliotecaYAtlas } from "./gestorLibros.js";
 import { generarEnfrentamientoFinal } from "./maestroCalabozo.js";
@@ -20,6 +24,7 @@ import {
   aplicarRecompensasFinalizacionLibro,
   normalizarClaveItem
 } from "./motorRecompensas.js";
+import { avanzarEpisodioConReto } from "./temporadas.js";
 
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -1098,4 +1103,36 @@ async function terminarReto(retoId, puntos, elementoBoton = null) {
       elementoBoton.textContent = elementoBoton.dataset.textoOriginal || "✨ Marcar Misión Completada";
     }
   }
+}
+
+export async function publicarRetoMensual(db, retoData, { marcarComoActual = true } = {}) {
+  const retosCol = collection(db, "retos");
+
+  if (marcarComoActual) {
+    const snapActuales = await getDocs(retosCol);
+    const batch = writeBatch(db);
+    snapActuales.forEach((d) => {
+      if (d.data()?.esActual) {
+        batch.update(doc(db, "retos", d.id), { esActual: false });
+      }
+    });
+    await batch.commit();
+  }
+
+  const nuevoDoc = await addDoc(retosCol, {
+    ...retoData,
+    esActual: Boolean(marcarComoActual),
+    creadoEn: serverTimestamp()
+  });
+
+  let estadoEpisodio = null;
+  if (marcarComoActual) {
+    const tituloObra = String(retoData.libro || retoData.titulo || "").trim();
+    estadoEpisodio = await avanzarEpisodioConReto(db, {
+      tituloEpisodio: tituloObra,
+      introduccion: retoData.introduccionEpisodio || ""
+    });
+  }
+
+  return { id: nuevoDoc.id, estadoEpisodio };
 }
