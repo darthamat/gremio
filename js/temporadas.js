@@ -38,7 +38,7 @@ export async function obtenerEstadoTemporadaActual(db) {
     console.warn("No se pudo leer configuracion/temporadaActual, usando valores por defecto:", err);
   }
 
-  const temporadaId = configData.temporadaId || "temporada1";
+  const temporadaId = configData.temporadaId || "temporada_1";
   const nombreTemporada = configData.nombreTemporada || "Temporada 1";
   const episodioNumero = Number(configData.episodioNumero) || episodioFallback;
   const totalEpisodios = Number(configData.totalEpisodios) || 12;
@@ -101,7 +101,7 @@ async function dispararEventoRakeEpisodio6(userId, estado) {
   claveEventoRakeEvaluadaEnSesion = claveSesion;
 
   try {
-  await evaluarEventoRakeSiCorresponde({
+    await evaluarEventoRakeSiCorresponde({
       userId,
       temporada: numTemporada,
       episodio: numEpisodio,
@@ -188,7 +188,7 @@ export async function cerrarTemporadaYProclamarCampeon(
     nuevaTemporadaId,
     nombreNuevaTemporada,
     reliquiaCampeon = null,
-    modoConsolidacionPrestigio = "ya_acumulado_en_vivo", // "ya_acumulado_en_vivo" | "sumar_al_cierre"
+    modoConsolidacionPrestigio = "ya_acumulado_en_vivo",
     forzarReejecucion = false
   }
 ) {
@@ -226,7 +226,6 @@ export async function cerrarTemporadaYProclamarCampeon(
     });
   });
 
-  // Orden de temporada con desempates deterministas
   candidatos.sort((a, b) => {
     if (b.prestigioTemporada !== a.prestigioTemporada) {
       return b.prestigioTemporada - a.prestigioTemporada;
@@ -320,13 +319,19 @@ export async function cerrarTemporadaYProclamarCampeon(
     reliquia: reliquiaFinal
   };
 
-  const { generarYGuardarCronicaCierre } = await import("./cronicasConclave.js");
-await generarYGuardarCronicaCierre(db, {
-  temporadaId: temporadaSalienteId,
-  nombreTemporada: nombreTemporadaSaliente,
-  campeonNombre: hayGanadorValido ? (lider.data.nombre || "Campeón") : "",
-  ganadoresIds: Array.from(idsGanadores)
-});
+  try {
+    const { generarYGuardarCronicaCierre } = await import("./cronicasConclave.js");
+    if (typeof generarYGuardarCronicaCierre === "function") {
+      await generarYGuardarCronicaCierre(db, {
+        temporadaId: temporadaSalienteId,
+        nombreTemporada: nombreTemporadaSaliente,
+        campeonNombre: hayGanadorValido ? (lider.data.nombre || "Campeón") : "",
+        ganadoresIds: Array.from(idsGanadores)
+      });
+    }
+  } catch (err) {
+    console.warn("No se pudo generar la crónica de cierre:", err);
+  }
 
   await setDoc(cierreRef, resumenCierre, { merge: true });
 
@@ -350,4 +355,44 @@ await generarYGuardarCronicaCierre(db, {
     reliquia: reliquiaFinal,
     cierre: resumenCierre
   };
+}
+
+export async function avanzarEpisodioConReto(
+  db,
+  {
+    tituloEpisodio,
+    introduccion = "",
+    totalEpisodios = 12,
+    forzarEpisodioNumero = null
+  }
+) {
+  const cfgRef = doc(db, "configuracion", "temporadaActual");
+  const snap = await getDoc(cfgRef);
+  const data = snap.exists() ? snap.data() : {};
+
+  const temporadaId = String(data.temporadaId || "temporada_1").trim();
+  const actualEp = Number(data.episodioNumero) || 0;
+  const maxEp = Number(data.totalEpisodios) || Number(totalEpisodios) || 12;
+
+  const siguienteEp =
+    Number.isInteger(forzarEpisodioNumero) && forzarEpisodioNumero > 0
+      ? forzarEpisodioNumero
+      : actualEp > 0
+      ? Math.min(maxEp, actualEp + 1)
+      : 1;
+
+  const payload = {
+    temporadaId,
+    episodioNumero: siguienteEp,
+    totalEpisodios: maxEp,
+    tituloEpisodio: String(tituloEpisodio || "").trim(),
+    actualizadoEn: new Date().toISOString()
+  };
+
+  if (introduccion) {
+    payload.introduccion = String(introduccion).trim();
+  }
+
+  await setDoc(cfgRef, payload, { merge: true });
+  return payload;
 }

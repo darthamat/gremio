@@ -244,10 +244,14 @@ export async function aplicarRecompensasFinalizacionLibro({
   });
 
  const paginasEfectivas = Math.min(paginasNum, 600);
-  const baseXp =
-    paginasEfectivas > 0
-      ? Math.round(paginasEfectivas * 0.65) + Math.floor(Math.random() * Math.max(1, Math.round(paginasEfectivas * 0.35)))
-      : 20;
+
+ const factorAzar = 0.7 + Math.random() * 0.6; // [0.70, 1.30)
+ 
+ const baseXp =
+  !esReto || paginasEfectivas <= 0
+    ? 0
+    : Math.round(paginasEfectivas * factorAzar);
+
   const basePrestigio =
     paginasEfectivas > 0
       ? paginasEfectivas + Math.floor(Math.random() * (Math.floor(paginasEfectivas * 0.5) + 1))
@@ -257,9 +261,10 @@ export async function aplicarRecompensasFinalizacionLibro({
       ? Math.max(1, Math.floor(Math.random() * Math.ceil(paginasEfectivas * 0.5)) + 1)
       : 5;
 
-  const xpFinal = yaRecompensadoEsteLibro
-    ? 0
-    : Math.max(0, Math.round(baseXp * bonos.multiplicadorXp) + bonos.xpBonus);
+const xpFinal =
+    yaRecompensadoEsteLibro || !esReto
+      ? 0
+      : Math.max(0, Math.round(baseXp * bonos.multiplicadorXp) + bonos.xpBonus);
 
   const prestigioFinal = yaRecompensadoEsteLibro
     ? 0

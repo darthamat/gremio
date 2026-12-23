@@ -437,3 +437,45 @@ function textoContradiceRareza(texto = "", rarezaCanon = "") {
   if (r === "comun" && /\b(rar[oa]s?|epic[oa]s?|legendari[oa]s?)\b/.test(t)) return true;
   return false;
 }
+
+export async function generarYGuardarCronicaCierre(
+  db,
+  {
+    temporadaId,
+    nombreTemporada,
+    campeonNombre = "",
+    ganadoresIds = [],
+    usarIA = true
+  }
+) {
+  const tempNorm = normalizarFiltroTemporada(temporadaId);
+  if (!tempNorm) return null;
+
+  const tieneCampeon = Boolean(campeonNombre && ganadoresIds.length > 0);
+  const fallback = tieneCampeon
+    ? `El Cónclave clausura ${nombreTemporada || tempNorm}. El estandarte de campeón recae en ${campeonNombre}, cuyo prestigio queda grabado en los anales.`
+    : `El Cónclave clausura ${nombreTemporada || tempNorm} sin un campeón coronado; los contadores de temporada pasan a reserva.`;
+
+  let cronicaTexto = fallback;
+  if (usarIA) {
+    const prompt = [
+      "Actúa como el Archimaestro cronista del Gremio de Exploradores.",
+      "Redacta UNA crónica breve de cierre de temporada (1 a 2 frases, máximo 50 palabras) en español, solemne y épica.",
+      `Temporada: ${nombreTemporada || tempNorm}`,
+      tieneCampeon ? `Campeón: ${campeonNombre}` : "Sin campeón proclamado"
+    ].join("\n");
+
+    const textoIA = await consultarWorkerCronica(prompt, {
+      tipo: "cierre_temporada",
+      temporadaId: tempNorm
+    });
+    if (textoIA) cronicaTexto = textoIA;
+  }
+
+  return registrarCronicaEvento(db, {
+    temporadaId: tempNorm,
+    eventoId: `cierre_${tempNorm}`,
+    titulo: `Cierre de ciclo · ${nombreTemporada || tempNorm}`,
+    cronicaTexto
+  });
+}
